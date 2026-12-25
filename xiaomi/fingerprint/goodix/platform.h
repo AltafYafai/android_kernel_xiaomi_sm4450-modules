@@ -7,8 +7,7 @@
 
 #include <linux/delay.h>
 #include <linux/workqueue.h>
-#include <linux/of_gpio.h>
-#include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/regulator/consumer.h>
 #include <linux/timer.h>
 #include <linux/err.h>
@@ -30,7 +29,6 @@ int gf_parse_dts(struct gf_dev *gf_dev)
 #ifdef GF_PW_CTL
 //	int rc = 0;
 	struct device *dev = &gf_dev->spi->dev;
-	struct device_node *np = dev->of_node;
 //	const char *name;
 #if 0
 	gf_dev->pwr_gpio = of_get_named_gpio(np, "power_enable", 0);
@@ -65,18 +63,18 @@ int gf_parse_dts(struct gf_dev *gf_dev)
 	gf_dev->device_available = 1; 
 	mdelay(10);  
 
-	gf_dev->reset_gpio = of_get_named_gpio(np, "fp-gpio-reset", 0);
-	if (gf_dev->reset_gpio < 0) {
-		pr_err("falied to get reset gpio!\n");
-		return gf_dev->reset_gpio;
+	gf_dev->reset_gpiod = gpiod_get(dev, "reset", GPIOD_OUT_LOW);
+	if (IS_ERR(gf_dev->reset_gpiod)) {
+		pr_err("failed to get reset gpio!\n");
+		return PTR_ERR(gf_dev->reset_gpiod);
 	}
 
-
-
-	gf_dev->irq_gpio = of_get_named_gpio(np, "fp-gpio-irq", 0);
-	if (gf_dev->irq_gpio < 0) {
-		pr_err("falied to get irq gpio!\n");
-		return gf_dev->irq_gpio;
+	gf_dev->irq_gpiod = gpiod_get(dev, "irq", GPIOD_IN);
+	if (IS_ERR(gf_dev->irq_gpiod)) {
+		pr_err("failed to get irq gpio!\n");
+		gpiod_put(gf_dev->reset_gpiod);
+		gf_dev->reset_gpiod = NULL;
+		return PTR_ERR(gf_dev->irq_gpiod);
 	}
 
 	gf_dev->vreg = devm_regulator_get(&gf_dev->spi->dev, "fp_vdd_vreg");
@@ -96,17 +94,20 @@ int gf_parse_dts(struct gf_dev *gf_dev)
 void gf_cleanup(struct gf_dev *gf_dev)
 {
 	pr_info("[info] %s\n", __func__);
-	if (gpio_is_valid(gf_dev->irq_gpio)) {
-		gpio_free(gf_dev->irq_gpio);
+	if (gf_dev->irq_gpiod) {
+		gpiod_put(gf_dev->irq_gpiod);
+		gf_dev->irq_gpiod = NULL;
 		pr_info("remove irq_gpio success\n");
 	}
-	if (gpio_is_valid(gf_dev->reset_gpio)) {
-		gpio_free(gf_dev->reset_gpio);
+	if (gf_dev->reset_gpiod) {
+		gpiod_put(gf_dev->reset_gpiod);
+		gf_dev->reset_gpiod = NULL;
 		pr_info("remove reset_gpio success\n");
 	}
 #ifdef GF_PW_CTL
-	if (gpio_is_valid(gf_dev->pwr_gpio)) {
-		gpio_free(gf_dev->pwr_gpio);
+	if (gf_dev->pwr_gpiod) {
+		gpiod_put(gf_dev->pwr_gpiod);
+		gf_dev->pwr_gpiod = NULL;
 		pr_info("remove pwr_gpio success\n");
 	}
 #endif
@@ -136,7 +137,7 @@ int gf_power_on(struct gf_dev *gf_dev)
 	} else {
 		rc = regulator_enable(gf_dev->vreg);
                 msleep(10);
-                gpio_set_value(gf_dev->reset_gpio, 1);
+                gpiod_set_value(gf_dev->reset_gpiod, 1);
 	}
 	voltage = regulator_get_voltage(gf_dev->vreg);
 	enabled = regulator_is_enabled(gf_dev->vreg);
@@ -169,7 +170,7 @@ int gf_power_off(struct gf_dev *gf_dev)
 		pr_info("fp_vdd_vreg is not enabled!\n");
 	} else {
 		rc = regulator_disable(gf_dev->vreg);
-                gpio_set_value(gf_dev->reset_gpio, 0);
+                gpiod_set_value(gf_dev->reset_gpiod, 0);
 	}
 	voltage = regulator_get_voltage(gf_dev->vreg);
 	enabled = regulator_is_enabled(gf_dev->vreg);
@@ -186,11 +187,11 @@ int gf_hw_reset(struct gf_dev *gf_dev, unsigned int delay_ms)
 		pr_info("Input buff is NULL.\n");
 		return -EPERM;
 	}
-	gpio_set_value(gf_dev->reset_gpio, 1);
+	gpiod_set_value(gf_dev->reset_gpiod, 1);
 	mdelay(3);
-	gpio_direction_output(gf_dev->reset_gpio, 0);
+	gpiod_direction_output(gf_dev->reset_gpiod, 0);
 	mdelay(3);
-	gpio_set_value(gf_dev->reset_gpio, 1);
+	gpiod_set_value(gf_dev->reset_gpiod, 1);
 	mdelay(delay_ms);
 	pr_info("%s success111\n", __func__);
 	return 0;
@@ -202,6 +203,6 @@ int gf_irq_num(struct gf_dev *gf_dev)
 		pr_info("Input buff is NULL.\n");
 		return -EPERM;
 	} else {
-		return gpio_to_irq(gf_dev->irq_gpio);
+		return gpiod_to_irq(gf_dev->irq_gpiod);
 	}
 }

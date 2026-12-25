@@ -129,9 +129,9 @@ struct gf_dev {
 	struct input_dev *input;
 	/* buffer is NULL unless this device is open (users > 0) */
 	unsigned users;
-	signed irq_gpio;
-	signed reset_gpio;
-	signed pwr_gpio;
+	struct gpio_desc *irq_gpiod;
+	struct gpio_desc *reset_gpiod;
+	struct gpio_desc *pwr_gpiod;
 	int irq;
 	int irq_enabled;
 	int clk_enabled;
