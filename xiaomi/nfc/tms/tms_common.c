@@ -16,11 +16,11 @@ struct tms_info *tms_common_data_binding(void)
     return &tms;
 }
 
-void tms_gpio_set(unsigned int gpio, bool state, unsigned long predelay,
+void tms_gpio_set(struct gpio_desc *gpiod, bool state, unsigned long predelay,
                   unsigned long postdelay)
 {
-    if (!gpio_is_valid(gpio)) {
-        TMS_ERR("Gpio %d is invalid\n", gpio);
+    if (!gpiod) {
+        TMS_ERR("Gpio descriptor is NULL\n");
         return;
     }
 
@@ -28,8 +28,8 @@ void tms_gpio_set(unsigned int gpio, bool state, unsigned long predelay,
         usleep_range(predelay, predelay + 100);
     }
 
-    gpio_set_value(gpio, state);
-    TMS_DEBUG("Set gpio[%d] %s\n", gpio, state == OFF ? "LOW" : "HIGH");
+    gpiod_set_value(gpiod, state);
+    TMS_DEBUG("Set gpio %s\n", state == OFF ? "LOW" : "HIGH");
 
     if (postdelay) {
         usleep_range(postdelay, postdelay + 100);

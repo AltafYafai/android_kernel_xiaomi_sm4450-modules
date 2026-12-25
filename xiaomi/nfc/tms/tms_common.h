@@ -10,8 +10,7 @@
 #include <linux/version.h>
 #include <linux/module.h>
 #include <linux/cdev.h>
-#include <linux/gpio.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/spinlock.h>
 #include <linux/interrupt.h>
 #include <linux/delay.h>
@@ -76,10 +75,10 @@ static const struct file_operations ops = { \
 #endif
 /*********** PART3: Struct Area ***********/
 struct hw_resource {
-    unsigned int        irq_gpio;
-    unsigned int        rst_gpio;
-    unsigned int        ven_gpio;
-    unsigned int        download_gpio; /* nfc fw download control */
+    struct gpio_desc    *irq_gpiod;
+    struct gpio_desc    *rst_gpiod;
+    struct gpio_desc    *ven_gpiod;
+    struct gpio_desc    *download_gpiod; /* nfc fw download control */
     uint32_t            ven_flag;      /* nfc ven setting flag */
     uint32_t            download_flag; /* nfc download setting flag */
     uint32_t            rst_flag;      /* ese reset setting flag */
@@ -111,7 +110,7 @@ struct tms_info {
     struct tms_feature          feature;
     int (*registe_device)       (struct dev_register *dev, void *data);
     void (*unregiste_device)    (struct dev_register *dev);
-    void (*set_gpio)            (unsigned int gpio, bool state,
+    void (*set_gpio)            (struct gpio_desc *gpiod, bool state,
                                  unsigned long predelay,
                                  unsigned long postdelay);
 };

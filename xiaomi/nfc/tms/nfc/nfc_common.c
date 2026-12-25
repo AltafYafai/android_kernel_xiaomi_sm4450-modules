@@ -51,8 +51,8 @@ void nfc_hard_reset(struct tms_info *tms)
         return;
     }
 
-    tms->set_gpio(tms->hw_res.ven_gpio, OFF, WAIT_TIME_20000US, WAIT_TIME_20000US);
-    tms->set_gpio(tms->hw_res.ven_gpio, ON, WAIT_TIME_NONE, WAIT_TIME_20000US);
+    tms->set_gpio(tms->hw_res.ven_gpiod, OFF, WAIT_TIME_20000US, WAIT_TIME_20000US);
+    tms->set_gpio(tms->hw_res.ven_gpiod, ON, WAIT_TIME_NONE, WAIT_TIME_20000US);
 }
 static bool tms_nfc_write(struct i2c_client *client, const uint8_t *cmd, size_t len)
 {
@@ -72,14 +72,14 @@ static bool tms_nfc_write(struct i2c_client *client, const uint8_t *cmd, size_t 
     return false;
 }
 
-static bool nfc_read_header(struct i2c_client *client, unsigned int irq_gpio,
+static bool nfc_read_header(struct i2c_client *client, struct gpio_desc *irq_gpiod,
                             uint8_t *header, size_t header_len)
 {
     ssize_t ret;
     int retry = 10;
 
     do {
-        if (gpio_get_value(irq_gpio)) {
+        if (gpiod_get_value(irq_gpiod)) {
             break;
         }
 
@@ -97,7 +97,7 @@ static bool nfc_read_header(struct i2c_client *client, unsigned int irq_gpio,
     return false;
 }
 
-static bool nfc_read_payload(struct i2c_client *client, unsigned int irq_gpio,
+static bool nfc_read_payload(struct i2c_client *client, struct gpio_desc *irq_gpiod,
                              uint8_t *payload, size_t payload_len)
 {
     ssize_t ret;
@@ -105,7 +105,7 @@ static bool nfc_read_payload(struct i2c_client *client, unsigned int irq_gpio,
     size_t read_len = (payload_len == 1) ? payload_len + 1 : payload_len;
 
     do {
-        if (gpio_get_value(irq_gpio)) {
+        if (gpiod_get_value(irq_gpiod)) {
             break;
         }
 
@@ -122,7 +122,7 @@ static bool nfc_read_payload(struct i2c_client *client, unsigned int irq_gpio,
     TMS_ERR("Error reading payload: %zd\n", ret);
     return false;
 }
-void nfc_jump_fw(struct i2c_client *client, unsigned int irq_gpio)
+void nfc_jump_fw(struct i2c_client *client, struct gpio_desc *irq_gpiod)
 {
     const uint8_t core_reset[] = {0x20, 0x00, 0x01, 0x00};
     const uint8_t chk_rsp_hdr[] = {0x40, 0x00, 0x01};
@@ -137,11 +137,11 @@ void nfc_jump_fw(struct i2c_client *client, unsigned int irq_gpio)
     }
 
     do {
-        if (!nfc_read_header(client, irq_gpio, rsp_hdr, NCI_HDR_LEN)) {
+        if (!nfc_read_header(client, irq_gpiod, rsp_hdr, NCI_HDR_LEN)) {
             return;
         }
 
-        if (!nfc_read_payload(client, irq_gpio, rsp_payload, rsp_hdr[HEAD_PAYLOAD_BYTE])) {
+        if (!nfc_read_payload(client, irq_gpiod, rsp_payload, rsp_hdr[HEAD_PAYLOAD_BYTE])) {
             TMS_ERR("Read core_reset rsp payload error\n");
             return;
         }
@@ -199,7 +199,7 @@ bool nfc_write(struct i2c_client *client, const uint8_t *cmd,
     return false;
 }
 
-bool nfc_read(struct i2c_client *client, unsigned int irq_gpio,
+bool nfc_read(struct i2c_client *client, struct gpio_desc *irq_gpiod,
               uint8_t *data, size_t len, const char *msg)
 {
     ssize_t ret;
@@ -217,7 +217,7 @@ bool nfc_read(struct i2c_client *client, unsigned int irq_gpio,
     }
 
     do {
-        if (gpio_get_value(irq_gpio)) {
+        if (gpiod_get_value(irq_gpiod)) {
             break;
         }
 
@@ -269,7 +269,7 @@ static bool bl_ver_check(struct i2c_client *client, struct tms_info *tms)
     }
 
     do {
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf, T1_HDR_LEN, "bl_ver_h")) {
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf, T1_HDR_LEN, "bl_ver_h")) {
             break;
         }
 
@@ -281,7 +281,7 @@ static bool bl_ver_check(struct i2c_client *client, struct tms_info *tms)
             break;
         }
 
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf + T1_HDR_LEN,
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf + T1_HDR_LEN,
                       payload_len + T1_LRC_LEN, "bl_ver_t")) {
             break;
         }
@@ -327,7 +327,7 @@ static void hw_check(struct i2c_client *client, struct tms_info *tms)
     }
 
     do {
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf, T1_HDR_LEN, "hw_status_h")) {
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf, T1_HDR_LEN, "hw_status_h")) {
             break;
         }
 
@@ -339,7 +339,7 @@ static void hw_check(struct i2c_client *client, struct tms_info *tms)
             break;
         }
 
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf + T1_HDR_LEN,
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf + T1_HDR_LEN,
                       payload_len + T1_LRC_LEN, "hw_status_t")) {
             break;
         }
@@ -384,7 +384,7 @@ static bool bl_check(struct i2c_client *client, struct tms_info *tms, bool is_fo
     }
 
     if (is_force && tms->feature.dl_support) {
-        tms->set_gpio(tms->hw_res.download_gpio, ON,
+        tms->set_gpio(tms->hw_res.download_gpiod, ON,
                       WAIT_TIME_NONE, WAIT_TIME_10000US);
     }
 
@@ -395,7 +395,7 @@ static bool bl_check(struct i2c_client *client, struct tms_info *tms, bool is_fo
     }
 
     do {
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf, T1_HDR_LEN, "bl_reset_h")) {
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf, T1_HDR_LEN, "bl_reset_h")) {
             break;
         }
 
@@ -407,7 +407,7 @@ static bool bl_check(struct i2c_client *client, struct tms_info *tms, bool is_fo
             break;
         }
 
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf + T1_HDR_LEN,
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf + T1_HDR_LEN,
                       payload_len + T1_LRC_LEN, "bl_reset_t")) {
             break;
         }
@@ -425,7 +425,7 @@ static bool bl_check(struct i2c_client *client, struct tms_info *tms, bool is_fo
     TMS_ERR("Failed to match TMS\n");
 exit:
     if (is_force && tms->feature.dl_support) {
-        tms->set_gpio(tms->hw_res.download_gpio, OFF,
+        tms->set_gpio(tms->hw_res.download_gpiod, OFF,
                       WAIT_TIME_NONE, WAIT_TIME_10000US);
     }
     return ret;
@@ -460,7 +460,7 @@ bool nfc_hw_check(struct i2c_client *client, struct tms_info *tms)
     }
 
     do {
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf, NCI_HDR_LEN, "core_reset_h")) {
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf, NCI_HDR_LEN, "core_reset_h")) {
             break;
         }
 
@@ -473,7 +473,7 @@ bool nfc_hw_check(struct i2c_client *client, struct tms_info *tms)
             break;
         }
 
-        if (!nfc_read(client, tms->hw_res.irq_gpio, recv_buf + NCI_HDR_LEN,
+        if (!nfc_read(client, tms->hw_res.irq_gpiod, recv_buf + NCI_HDR_LEN,
             payload_len + is_two_byte, "core_reset_t")) {
             break;
         }
@@ -556,7 +556,7 @@ int nfc_irq_register(struct nfc_info *nfc)
 {
     int ret;
 
-    nfc->client->irq = gpio_to_irq(nfc->hw_res.irq_gpio);
+    nfc->client->irq = gpiod_to_irq(nfc->hw_res.irq_gpiodd);
 
     if (nfc->client->irq < 0) {
         TMS_ERR("Get soft irq number failed");
@@ -584,11 +584,11 @@ void nfc_power_control(struct nfc_info *nfc, bool state)
 
     if (state == ON) {
         nfc_enable_irq(nfc);
-        nfc->tms->set_gpio(nfc->hw_res.ven_gpio, ON, WAIT_TIME_NONE, WAIT_TIME_NONE);
+        nfc->tms->set_gpio(nfc->hw_res.ven_gpiod, ON, WAIT_TIME_NONE, WAIT_TIME_NONE);
         nfc->tms->ven_enable = true;
     } else if (state == OFF) {
         nfc_disable_irq(nfc);
-        nfc->tms->set_gpio(nfc->hw_res.ven_gpio, OFF, WAIT_TIME_NONE, WAIT_TIME_NONE);
+        nfc->tms->set_gpio(nfc->hw_res.ven_gpiod, OFF, WAIT_TIME_NONE, WAIT_TIME_NONE);
         nfc->tms->ven_enable = false;
     }
 }
@@ -606,9 +606,9 @@ void nfc_fw_download_control(struct nfc_info *nfc, bool state)
     }
 
     if (state == ON) {
-        nfc->tms->set_gpio(nfc->hw_res.download_gpio, ON, WAIT_TIME_NONE, WAIT_TIME_10000US);
+        nfc->tms->set_gpio(nfc->hw_res.download_gpiod, ON, WAIT_TIME_NONE, WAIT_TIME_10000US);
     } else if (state == OFF) {
-        nfc->tms->set_gpio(nfc->hw_res.download_gpio, OFF, WAIT_TIME_NONE, WAIT_TIME_10000US);
+        nfc->tms->set_gpio(nfc->hw_res.download_gpiod, OFF, WAIT_TIME_NONE, WAIT_TIME_10000US);
     }
 }
 
@@ -620,14 +620,14 @@ static int ese_power_control(struct nfc_info *nfc, bool state)
     }
 
     if (state == ON) {
-        nfc->tms->ven_enable = gpio_get_value(nfc->hw_res.ven_gpio);
+        nfc->tms->ven_enable = gpiod_get_value(nfc->hw_res.ven_gpiod);
 
         if (!nfc->tms->ven_enable) {
-            nfc->tms->set_gpio(nfc->hw_res.ven_gpio, ON, WAIT_TIME_NONE, WAIT_TIME_NONE);
+            nfc->tms->set_gpio(nfc->hw_res.ven_gpiod, ON, WAIT_TIME_NONE, WAIT_TIME_NONE);
         }
     } else if (state == OFF) {
         if (!nfc->tms->ven_enable) {
-            nfc->tms->set_gpio(nfc->hw_res.ven_gpio, OFF, WAIT_TIME_NONE, WAIT_TIME_NONE);
+            nfc->tms->set_gpio(nfc->hw_res.ven_gpiod, OFF, WAIT_TIME_NONE, WAIT_TIME_NONE);
         }
     }
 
@@ -664,7 +664,7 @@ int nfc_ioctl_get_ese_state(struct nfc_info *nfc, unsigned long arg)
 
     switch (arg) {
     case REQUEST_ESE_POWER_STATE:
-        ret = gpio_get_value(nfc->hw_res.ven_gpio);
+        ret = gpiod_get_value(nfc->hw_res.ven_gpiod);
         break;
 
     default:
@@ -678,11 +678,17 @@ int nfc_ioctl_get_ese_state(struct nfc_info *nfc, unsigned long arg)
 
 void nfc_gpio_release(struct nfc_info *nfc)
 {
-    gpio_free(nfc->hw_res.irq_gpio);
-    gpio_free(nfc->hw_res.ven_gpio);
-
-    if (nfc->tms->feature.dl_support) {
-        gpio_free(nfc->hw_res.download_gpio);
+    if (nfc->hw_res.irq_gpiodd) {
+        gpiod_put(nfc->hw_res.irq_gpiodd);
+        nfc->hw_res.irq_gpiodd = NULL;
+    }
+    if (nfc->hw_res.ven_gpiod) {
+        gpiod_put(nfc->hw_res.ven_gpiod);
+        nfc->hw_res.ven_gpiod = NULL;
+    }
+    if (nfc->hw_res.download_gpiod) {
+        gpiod_put(nfc->hw_res.download_gpiod);
+        nfc->hw_res.download_gpiod = NULL;
         TMS_ERR("enter nfc_gpio_release\n");
     }
 }
@@ -894,43 +900,36 @@ static int nfc_gpio_configure_init(struct nfc_info *nfc)
 {
     int ret;
 
-    if (gpio_is_valid(nfc->hw_res.irq_gpio)) {
-        ret = gpio_direction_input(nfc->hw_res.irq_gpio);
-
+    if (nfc->hw_res.irq_gpiodd) {
+        ret = gpiod_direction_input(nfc->hw_res.irq_gpiodd);
         if (ret < 0) {
             TMS_ERR("Unable to set irq gpio as input\n");
             return ret;
         }
     }
 
-    if (gpio_is_valid(nfc->hw_res.ven_gpio)) {
-        ret = gpio_direction_output(nfc->hw_res.ven_gpio, nfc->hw_res.ven_flag);
-
+    if (nfc->hw_res.ven_gpiod) {
+        ret = gpiod_direction_output(nfc->hw_res.ven_gpiod, nfc->hw_res.ven_flag);
         if (ret < 0) {
             TMS_ERR("Unable to set ven gpio as output\n");
             return ret;
         }
     }
 
-    if(!(support_download_gpio()))
-    {
+    if (!(support_download_gpio())) {
         nfc->tms->feature.dl_support = false;
-    }else{
+    } else {
         nfc->tms->feature.dl_support = true;
     }
-  
-    if(nfc->tms->feature.dl_support == true) {
-        if (gpio_is_valid(nfc->hw_res.download_gpio)) {
-            ret = gpio_direction_output(nfc->hw_res.download_gpio,
-                                    nfc->hw_res.download_flag);
 
-            if (ret < 0) {
-                TMS_ERR("Unable to set download_gpio as output\n");
-                return ret;
-            }
-
-            TMS_INFO("Set download gpio as output\n");
+    if (nfc->tms->feature.dl_support && nfc->hw_res.download_gpiod) {
+        ret = gpiod_direction_output(nfc->hw_res.download_gpiod,
+                                     nfc->hw_res.download_flag);
+        if (ret < 0) {
+            TMS_ERR("Unable to set download_gpio as output\n");
+            return ret;
         }
+        TMS_INFO("Set download gpio as output\n");
     }
     TMS_INFO("Normal end-\n");
     return SUCCESS;
@@ -1003,57 +1002,32 @@ static int nfc_parse_dts_init(struct nfc_info *nfc)
         TMS_WARN("device-count not specified, set default\n");
     }
 
-    nfc->hw_res.irq_gpio = of_get_named_gpio(np, "tms,irq-gpio", 0);
-
-    if (gpio_is_valid(nfc->hw_res.irq_gpio)) {
-        rcv = gpio_request(nfc->hw_res.irq_gpio, "nfc_int");
-
-        if (rcv) {
-            TMS_WARN("Unable to request gpio[%d] as IRQ\n",
-                     nfc->hw_res.irq_gpio);
-        }
-    } else {
-        TMS_ERR("Irq gpio not specified\n");
-        return -EINVAL;
+    nfc->hw_res.irq_gpiodd = gpiod_get(nfc->i2c_dev, "tms,irq", GPIOD_IN);
+    if (IS_ERR(nfc->hw_res.irq_gpiodd)) {
+        ret = PTR_ERR(nfc->hw_res.irq_gpiodd);
+        nfc->hw_res.irq_gpiodd = NULL;
+        TMS_ERR("Irq gpio not specified: %d\n", ret);
+        return ret;
     }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6,3,0)
-    nfc->hw_res.ven_gpio = of_get_named_gpio_flags(np, "tms,ven-gpio", 0,
-                                                   &nfc->hw_res.ven_flag);
-#else
-    nfc->hw_res.ven_gpio = of_get_named_gpio(np, "tms,ven-gpio", 0);
     nfc->hw_res.ven_flag = 1;
-#endif
-
-    if (gpio_is_valid(nfc->hw_res.ven_gpio)) {
-        rcv = gpio_request(nfc->hw_res.ven_gpio, "nfc_ven");
-
-        if (rcv) {
-            TMS_WARN("Unable to request gpio[%d] as VEN\n",
-                     nfc->hw_res.ven_gpio);
-        }
-    } else {
-        TMS_ERR("Ven gpio not specified\n");
-        ret =  -EINVAL;
+    nfc->hw_res.ven_gpiod = gpiod_get(nfc->i2c_dev, "tms,ven", GPIOD_OUT_HIGH);
+    if (IS_ERR(nfc->hw_res.ven_gpiod)) {
+        ret = PTR_ERR(nfc->hw_res.ven_gpiod);
+        nfc->hw_res.ven_gpiod = NULL;
+        TMS_ERR("Ven gpio not specified: %d\n", ret);
         goto err_free_irq;
     }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6,3,0)
-    nfc->hw_res.download_gpio = of_get_named_gpio_flags(np, "tms,download-gpio", 0,
-                                                        &nfc->hw_res.download_flag);
-#else
-    nfc->hw_res.download_gpio = of_get_named_gpio(np, "tms,download-gpio", 0);
     nfc->hw_res.download_flag = 0;
-#endif
-
-    if (gpio_is_valid(nfc->hw_res.download_gpio)) {
+    nfc->hw_res.download_gpiod = gpiod_get_optional(nfc->i2c_dev, "tms,download", GPIOD_OUT_LOW);
+    if (IS_ERR(nfc->hw_res.download_gpiod)) {
+        ret = PTR_ERR(nfc->hw_res.download_gpiod);
+        nfc->hw_res.download_gpiod = NULL;
+        nfc->tms->feature.dl_support = false;
+        TMS_WARN("Unable to get download gpio: %d\n", ret);
+    } else if (nfc->hw_res.download_gpiod) {
         nfc->tms->feature.dl_support = true;
-        rcv = gpio_request(nfc->hw_res.download_gpio, "nfc_fw_download");
-
-        if (rcv) {
-            TMS_WARN("Unable to request gpio[%d] as DownLoad\n",
-                     nfc->hw_res.download_gpio);
-        }
     } else {
         nfc->tms->feature.dl_support = false;
         TMS_WARN("Download gpio not specified or non-pin\n");
@@ -1084,12 +1058,23 @@ static int nfc_parse_dts_init(struct nfc_info *nfc)
 
     TMS_DEBUG("NFC device name is %s, count = %d\n", nfc->dev.name,
               nfc->dev.count);
-    TMS_INFO("irq_gpio = %d, ven_gpio = %d, download_gpio = %d\n",
-             nfc->hw_res.irq_gpio, nfc->hw_res.ven_gpio,
-             nfc->tms->feature.dl_support ? nfc->hw_res.download_gpio : -1);
+    TMS_INFO("irq_gpiod=%p, ven_gpiod=%p, dl_support=%d\n",
+             nfc->hw_res.irq_gpiodd, nfc->hw_res.ven_gpiod,
+             nfc->tms->feature.dl_support);
     return SUCCESS;
 err_free_irq:
-    gpio_free(nfc->hw_res.irq_gpio);
+    if (nfc->hw_res.ven_gpiod) {
+        gpiod_put(nfc->hw_res.ven_gpiod);
+        nfc->hw_res.ven_gpiod = NULL;
+    }
+    if (nfc->hw_res.download_gpiod) {
+        gpiod_put(nfc->hw_res.download_gpiod);
+        nfc->hw_res.download_gpiod = NULL;
+    }
+    if (nfc->hw_res.irq_gpiodd) {
+        gpiod_put(nfc->hw_res.irq_gpiodd);
+        nfc->hw_res.irq_gpiodd = NULL;
+    }
     TMS_ERR("Failed, ret = %d\n", ret);
     return ret;
 }
@@ -1137,9 +1122,9 @@ int nfc_common_info_init(struct nfc_info *nfc)
     }
 
     /* step6 : binding common function */
-    nfc->tms->hw_res.ven_gpio = nfc->hw_res.ven_gpio;
-    nfc->tms->hw_res.download_gpio = nfc->hw_res.download_gpio;
-    nfc->tms->hw_res.irq_gpio = nfc->hw_res.irq_gpio;
+    nfc->tms->hw_res.ven_gpiod = nfc->hw_res.ven_gpiod;
+    nfc->tms->hw_res.download_gpiod = nfc->hw_res.download_gpiod;
+    nfc->tms->hw_res.irq_gpiod = nfc->hw_res.irq_gpiod;
     nfc->tms->ven_enable      = false;
     TMS_INFO("Successfully\n");
     return SUCCESS;

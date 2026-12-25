@@ -14,7 +14,7 @@ static ktime_t g_pre_write_time;
 static int irq_trigger_check(struct nfc_info *nfc)
 {
     int value;
-    value = gpio_get_value(nfc->hw_res.irq_gpio);
+    value = gpiod_get_value(nfc->hw_res.irq_gpiod);
 
     if (value == 1) {
         value = 1; //means irq is triggered
@@ -35,12 +35,12 @@ static int i2c_master_block_recv(struct nfc_info *nfc, uint8_t *buf, size_t coun
         timeout = NFC_CMD_RSP_TIMEOUT_MS;
     }
 
-    if (!gpio_get_value(nfc->hw_res.irq_gpio)) {
+    if (!gpiod_get_value(nfc->hw_res.irq_gpiod)) {
         while (1) {
             ret = SUCCESS;
             nfc_enable_irq(nfc);
 
-            if (!gpio_get_value(nfc->hw_res.irq_gpio)) {
+            if (!gpiod_get_value(nfc->hw_res.irq_gpiod)) {
                 if (timeout) {
                     ret = wait_event_interruptible_timeout(nfc->read_wq, !nfc->irq_enable || nfc->release_read,
                                                            msecs_to_jiffies(timeout));
@@ -61,7 +61,7 @@ static int i2c_master_block_recv(struct nfc_info *nfc, uint8_t *buf, size_t coun
 
             nfc_disable_irq(nfc);
 
-            if (gpio_get_value(nfc->hw_res.irq_gpio)) {
+            if (gpiod_get_value(nfc->hw_res.irq_gpiod)) {
                 break;
             }
 
@@ -71,7 +71,7 @@ static int i2c_master_block_recv(struct nfc_info *nfc, uint8_t *buf, size_t coun
                 return -EWOULDBLOCK;
             }
 
-            if (!gpio_get_value(nfc->hw_res.irq_gpio)) {
+            if (!gpiod_get_value(nfc->hw_res.irq_gpiod)) {
                 TMS_ERR("Can not detect interrupt\n");
                 return -EIO;
             }
@@ -254,7 +254,7 @@ ssize_t nfc_device_read(struct file *file, char __user *buf, size_t count,
 
     if (file->f_flags & O_NONBLOCK) {
         /* Noblock read data mode */
-        if (!gpio_get_value(nfc->hw_res.irq_gpio)) {
+        if (!gpiod_get_value(nfc->hw_res.irq_gpiod)) {
             TMS_WARN("Read called but no IRQ!\n");
             ret = -EAGAIN;
             goto err_release_read;

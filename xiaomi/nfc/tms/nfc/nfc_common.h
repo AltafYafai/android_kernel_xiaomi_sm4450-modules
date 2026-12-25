@@ -93,11 +93,11 @@ int nfc_ldo_vote(struct ldo *ldo);
 void nfc_ldo_unvote(struct ldo *ldo);
 bool nfc_write(struct i2c_client *client, const uint8_t *cmd,
                size_t len, const char *msg);
-bool nfc_read(struct i2c_client *client, unsigned int irq_gpio,
+bool nfc_read(struct i2c_client *client, struct gpio_desc *irq_gpiod,
               uint8_t *data, size_t len, const char *msg);
 int nfc_create_sysfs_interfaces(struct device *dev);
 void nfc_remove_sysfs_interfaces(struct device *dev);
-void nfc_jump_fw(struct i2c_client *client, unsigned int irq_gpio);
+void nfc_jump_fw(struct i2c_client *client, struct gpio_desc *irq_gpiod);
 bool get_board_id_from_dtb(char boardidinfo[]);
 bool support_download_gpio(void);
 #endif /* _TMS_NFC_H_ */
