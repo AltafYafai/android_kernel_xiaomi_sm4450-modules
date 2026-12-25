@@ -41,6 +41,10 @@ static struct dsi_display *xiaomi_primary_display;
 #define XIAOMI_POWER_MODE_DISPLAY_ON	BIT(2)
 
 static unsigned long xiaomi_dispon_start;
+static bool xiaomi_dispon_disabled;
+static atomic_t xiaomi_dispon_active = ATOMIC_INIT(0);
+static atomic_t xiaomi_dispon_fifo_errs = ATOMIC_INIT(0);
+#define XIAOMI_DISPON_FIFO_ERR_THRESHOLD	5
 
 static void xiaomi_restore_pps(struct dsi_display *display)
 {
@@ -84,16 +88,21 @@ static void xiaomi_display_on_work_fn(struct work_struct *work)
 	u8 mode = 0;
 	int rc;
 
-	if (!display || !display->panel->panel_initialized)
+	if (READ_ONCE(xiaomi_dispon_disabled) ||
+	    !display || !display->panel->panel_initialized) {
+		atomic_set(&xiaomi_dispon_active, 0);
 		return;
+	}
 
 	elapsed = jiffies_to_msecs(jiffies - xiaomi_dispon_start);
 	if (elapsed < XIAOMI_DISPON_FORCE_MS) {
 		rc = dsi_display_cmd_transfer(NULL, display, display_on,
 				sizeof(display_on));
-		if (!rc)
+		if (!rc && !READ_ONCE(xiaomi_dispon_disabled))
 			schedule_delayed_work(to_delayed_work(work),
 				msecs_to_jiffies(XIAOMI_DISPON_FORCE_PERIOD_MS));
+		else
+			atomic_set(&xiaomi_dispon_active, 0);
 		return;
 	}
 
@@ -108,10 +117,13 @@ static void xiaomi_display_on_work_fn(struct work_struct *work)
 	}
 
 	/* A failed read doesn't end the watch, the next one may work */
-	if (elapsed < XIAOMI_DISPON_WINDOW_MS)
+	if (elapsed < XIAOMI_DISPON_WINDOW_MS &&
+	    !READ_ONCE(xiaomi_dispon_disabled))
 		schedule_delayed_work(to_delayed_work(work),
 			msecs_to_jiffies(elapsed < XIAOMI_DISPON_FAST_WINDOW_MS ?
 				XIAOMI_DISPON_POLL_MS : XIAOMI_DISPON_SLOW_POLL_MS));
+	else
+		atomic_set(&xiaomi_dispon_active, 0);
 }
 
 static DECLARE_DELAYED_WORK(xiaomi_display_on_work, xiaomi_display_on_work_fn);
@@ -146,15 +158,12 @@ static int xiaomi_touch_notifier_callback(struct notifier_block *nb,
 	struct xiaomi_touch_notify_data *evdata = data;
 
 	if (event == XIAOMI_TOUCH_FW_READY_EVENT) {
-		/*
-		 * Skip post-FW-ready DISPLAY_ON/GET_POWER_MODE work: it
-		 * triggers DSI FIFO underflow/overflow storms and vertical
-		 * wake lines on aftermarket NT36672C (m19_36_02_0a) panels.
-		 */
-		if (0) {
-			xiaomi_dispon_start = jiffies;
-			mod_delayed_work(system_wq, &xiaomi_display_on_work, 0);
-		}
+		if (READ_ONCE(xiaomi_dispon_disabled))
+			return 0;
+		xiaomi_dispon_start = jiffies;
+		atomic_set(&xiaomi_dispon_fifo_errs, 0);
+		atomic_set(&xiaomi_dispon_active, 1);
+		mod_delayed_work(system_wq, &xiaomi_display_on_work, 0);
 		return 0;
 	}
 
@@ -8195,6 +8204,15 @@ static void dsi_display_handle_fifo_underflow(struct work_struct *work)
 	}
 
 	DSI_INFO("handle DSI FIFO underflow error\n");
+	if (atomic_read(&xiaomi_dispon_active) &&
+	    atomic_inc_return(&xiaomi_dispon_fifo_errs) ==
+	    XIAOMI_DISPON_FIFO_ERR_THRESHOLD) {
+		DSI_INFO("disabling xiaomi_display_on_work after %d DSI FIFO errors\n",
+			 XIAOMI_DISPON_FIFO_ERR_THRESHOLD);
+		WRITE_ONCE(xiaomi_dispon_disabled, true);
+		atomic_set(&xiaomi_dispon_active, 0);
+		cancel_delayed_work(&xiaomi_display_on_work);
+	}
 	SDE_EVT32(SDE_EVTLOG_FUNC_ENTRY);
 
 	dsi_display_clk_ctrl(display->dsi_clk_handle,
@@ -8236,6 +8254,15 @@ static void dsi_display_handle_fifo_overflow(struct work_struct *work)
 	}
 
 	DSI_INFO("handle DSI FIFO overflow error\n");
+	if (atomic_read(&xiaomi_dispon_active) &&
+	    atomic_inc_return(&xiaomi_dispon_fifo_errs) ==
+	    XIAOMI_DISPON_FIFO_ERR_THRESHOLD) {
+		DSI_INFO("disabling xiaomi_display_on_work after %d DSI FIFO errors\n",
+			 XIAOMI_DISPON_FIFO_ERR_THRESHOLD);
+		WRITE_ONCE(xiaomi_dispon_disabled, true);
+		atomic_set(&xiaomi_dispon_active, 0);
+		cancel_delayed_work(&xiaomi_display_on_work);
+	}
 	SDE_EVT32(SDE_EVTLOG_FUNC_ENTRY);
 
 	dsi_display_clk_ctrl(display->dsi_clk_handle,
