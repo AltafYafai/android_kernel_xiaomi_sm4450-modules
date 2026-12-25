@@ -1232,8 +1232,6 @@ void nvt_esd_check_enable(uint8_t enable)
 {
 	/* update interrupt timer */
 	irq_timer = jiffies;
-	/* clear esd_retry counter, if protect function is enabled */
-	esd_retry = enable ? 0 : esd_retry;
 	/* enable/disable esd check flag */
 	esd_check = enable;
 }
@@ -1245,16 +1243,18 @@ static void nvt_esd_check_func(struct work_struct *work)
 	//NVT_LOG("esd_check = %d (retry %d)\n", esd_check, esd_retry);	//DEBUG
 
 	if ((timer > NVT_TOUCH_ESD_CHECK_PERIOD) && esd_check) {
-		mutex_lock(&ts->lock);
-		NVT_ERR("do ESD recovery, timer = %d, retry = %d\n", timer, esd_retry);
-		/* do esd recovery, reload fw */
-		if (!nvt_update_firmware(BOOT_UPDATE_FIRMWARE_NAME))
-			nvt_check_fw_reset_state(RESET_STATE_REK);
-		mutex_unlock(&ts->lock);
+		if (esd_retry < 3) {
+			mutex_lock(&ts->lock);
+			NVT_ERR("do ESD recovery, timer = %d, retry = %d\n", timer, esd_retry);
+			/* do esd recovery, reload fw */
+			if (!nvt_update_firmware(BOOT_UPDATE_FIRMWARE_NAME))
+				nvt_check_fw_reset_state(RESET_STATE_REK);
+			mutex_unlock(&ts->lock);
+			/* update esd_retry counter */
+			esd_retry++;
+		}
 		/* update interrupt timer */
 		irq_timer = jiffies;
-		/* update esd_retry counter */
-		esd_retry++;
 		/* disarm until another 0x77 IRQ arrives so idle screens don't loop */
 		esd_check = false;
 	}
@@ -2964,10 +2964,10 @@ static int32_t nvt_ts_resume(struct device *dev)
 #if IS_ENABLED(CONFIG_XIAOMI_TOUCH_NOTIFIER)
 		/*
 		 * The panel may turn the display off once the firmware is up.
-		 * Skip notifying aftermarket panels (fw_ver 0x12 or broken 0x77->0),
-		 * where xiaomi_display_on_work triggers DSI FIFO storms/lines.
+		 * Skip notifying known aftermarket fw_ver 0x12 panels, where
+		 * xiaomi_display_on_work triggers DSI FIFO storms/lines.
 		 */
-		if (ts->fw_ver != 0 && ts->fw_ver != 0x12)
+		if (ts->fw_ver != 0x12)
 			xiaomi_touch_notifier_call_chain(XIAOMI_TOUCH_FW_READY_EVENT, NULL);
 		else
 			NVT_LOG("skipping FW_READY display-on notify for fw_ver=0x%02X\n",
@@ -2983,6 +2983,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 
 
 #if NVT_TOUCH_ESD_PROTECT
+	esd_retry = 0;
 	nvt_esd_check_enable(false);
 	queue_delayed_work(nvt_esd_check_wq, &nvt_esd_check_work,
 			msecs_to_jiffies(NVT_TOUCH_ESD_CHECK_PERIOD));

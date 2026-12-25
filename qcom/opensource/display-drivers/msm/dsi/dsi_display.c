@@ -44,7 +44,7 @@ static unsigned long xiaomi_dispon_start;
 static bool xiaomi_dispon_disabled;
 static atomic_t xiaomi_dispon_active = ATOMIC_INIT(0);
 static atomic_t xiaomi_dispon_fifo_errs = ATOMIC_INIT(0);
-#define XIAOMI_DISPON_FIFO_ERR_THRESHOLD	1
+#define XIAOMI_DISPON_FIFO_ERR_THRESHOLD	5
 
 static void xiaomi_restore_pps(struct dsi_display *display)
 {
