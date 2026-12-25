@@ -121,17 +121,17 @@ bool other_nfc_match(struct i2c_client *client, struct tms_info *tms)
 
 static void guidev_resource_release(struct guide_dev *gdata)
 {
-    if (gdata->hw_res.irq_gpiodd) {
-        gpiod_put(gdata->hw_res.irq_gpiodd);
-        gdata->hw_res.irq_gpiodd = NULL;
+    if (gdata->hw_res.irq_gpiod) {
+        gpiod_put(gdata->hw_res.irq_gpiod);
+        gdata->hw_res.irq_gpiod = NULL;
     }
-    if (gdata->hw_res.ven_gpiodd) {
-        gpiod_put(gdata->hw_res.ven_gpiodd);
-        gdata->hw_res.ven_gpiodd = NULL;
+    if (gdata->hw_res.ven_gpiod) {
+        gpiod_put(gdata->hw_res.ven_gpiod);
+        gdata->hw_res.ven_gpiod = NULL;
     }
-    if (gdata->hw_res.download_gpiodd) {
-        gpiod_put(gdata->hw_res.download_gpiodd);
-        gdata->hw_res.download_gpiodd = NULL;
+    if (gdata->hw_res.download_gpiod) {
+        gpiod_put(gdata->hw_res.download_gpiod);
+        gdata->hw_res.download_gpiod = NULL;
     }
 }
 
@@ -177,19 +177,19 @@ static int guidev_parse_dts(struct guide_dev *gdata)
     struct device_node *np;
 
     np = gdata->dev->of_node;
-    gdata->hw_res.irq_gpiodd = gpiod_get(gdata->dev, "tms,irq", GPIOD_IN);
-    if (IS_ERR(gdata->hw_res.irq_gpiodd)) {
-        ret = PTR_ERR(gdata->hw_res.irq_gpiodd);
-        gdata->hw_res.irq_gpiodd = NULL;
+    gdata->hw_res.irq_gpiod = gpiod_get(gdata->dev, "tms,irq", GPIOD_IN);
+    if (IS_ERR(gdata->hw_res.irq_gpiod)) {
+        ret = PTR_ERR(gdata->hw_res.irq_gpiod);
+        gdata->hw_res.irq_gpiod = NULL;
         TMS_ERR("irq gpio not specified: %d\n", ret);
         return ret;
     }
 
     gdata->hw_res.ven_flag = 1;
-    gdata->hw_res.ven_gpiodd = gpiod_get(gdata->dev, "tms,ven", GPIOD_OUT_HIGH);
-    if (IS_ERR(gdata->hw_res.ven_gpiodd)) {
-        ret = PTR_ERR(gdata->hw_res.ven_gpiodd);
-        gdata->hw_res.ven_gpiodd = NULL;
+    gdata->hw_res.ven_gpiod = gpiod_get(gdata->dev, "tms,ven", GPIOD_OUT_HIGH);
+    if (IS_ERR(gdata->hw_res.ven_gpiod)) {
+        ret = PTR_ERR(gdata->hw_res.ven_gpiod);
+        gdata->hw_res.ven_gpiod = NULL;
         TMS_ERR("ven gpio not specified: %d\n", ret);
         goto err_ven;
     }
@@ -202,10 +202,10 @@ static int guidev_parse_dts(struct guide_dev *gdata)
     }
 
     if (gdata->tms->feature.dl_support) {
-        gdata->hw_res.download_gpiodd = gpiod_get(gdata->dev, "tms,download", GPIOD_OUT_LOW);
-        if (IS_ERR(gdata->hw_res.download_gpiodd)) {
-            ret = PTR_ERR(gdata->hw_res.download_gpiodd);
-            gdata->hw_res.download_gpiodd = NULL;
+        gdata->hw_res.download_gpiod = gpiod_get(gdata->dev, "tms,download", GPIOD_OUT_LOW);
+        if (IS_ERR(gdata->hw_res.download_gpiod)) {
+            ret = PTR_ERR(gdata->hw_res.download_gpiod);
+            gdata->hw_res.download_gpiod = NULL;
             TMS_ERR("fw-download gpio not specified in dts: %d\n", ret);
             goto err_fw_download;
         }
@@ -235,19 +235,19 @@ static int guidev_parse_dts(struct guide_dev *gdata)
     }
 
     TMS_DEBUG("irq_gpiod = %p, ven_gpiod = %p, dwnld_gpiod = %p, error:%d\n",
-              gdata->hw_res.irq_gpiodd, gdata->hw_res.ven_gpiodd, gdata->hw_res.download_gpiodd,
+              gdata->hw_res.irq_gpiod, gdata->hw_res.ven_gpiod, gdata->hw_res.download_gpiod,
               ret);
     TMS_INFO("Normal end-\n");
     return SUCCESS;
 err_fw_download:
-    if (gdata->hw_res.ven_gpiodd) {
-        gpiod_put(gdata->hw_res.ven_gpiodd);
-        gdata->hw_res.ven_gpiodd = NULL;
+    if (gdata->hw_res.ven_gpiod) {
+        gpiod_put(gdata->hw_res.ven_gpiod);
+        gdata->hw_res.ven_gpiod = NULL;
     }
 err_ven:
-    if (gdata->hw_res.irq_gpiodd) {
-        gpiod_put(gdata->hw_res.irq_gpiodd);
-        gdata->hw_res.irq_gpiodd = NULL;
+    if (gdata->hw_res.irq_gpiod) {
+        gpiod_put(gdata->hw_res.irq_gpiod);
+        gdata->hw_res.irq_gpiod = NULL;
     }
     TMS_ERR("Error end, ret = %d\n", ret);
     return ret;
@@ -257,24 +257,24 @@ static int guidev_gpio_configure(struct hw_resource hw_res)
 {
     int ret;
 
-    if (hw_res.irq_gpiodd) {
-        ret = gpiod_direction_input(hw_res.irq_gpiodd);
+    if (hw_res.irq_gpiod) {
+        ret = gpiod_direction_input(hw_res.irq_gpiod);
         if (ret < 0) {
             TMS_ERR("not able to set irq gpio as input\n");
             return -ERROR;
         }
     }
 
-    if (hw_res.ven_gpiodd) {
-        ret = gpiod_direction_output(hw_res.ven_gpiodd, hw_res.ven_flag);
+    if (hw_res.ven_gpiod) {
+        ret = gpiod_direction_output(hw_res.ven_gpiod, hw_res.ven_flag);
         if (ret < 0) {
             TMS_ERR("not able to set ven gpio as output\n");
             return -ERROR;
         }
     }
 
-    if (hw_res.download_gpiodd) {
-        ret = gpiod_direction_output(hw_res.download_gpiodd, hw_res.download_flag);
+    if (hw_res.download_gpiod) {
+        ret = gpiod_direction_output(hw_res.download_gpiod, hw_res.download_flag);
         if (ret < 0) {
             TMS_ERR("not able to set dwnld gpio as output\n");
             return -ERROR;
@@ -347,7 +347,7 @@ static int guidev_dev_probe(struct i2c_client *client)
         goto err_free_ldo;
     }
 
-    guidev->tms->hw_res.ven_gpiod = guidev->hw_res.ven_gpiodd;
+    guidev->tms->hw_res.ven_gpiod = guidev->hw_res.ven_gpiod;
     guidev->tms->hw_res.download_gpiod = guidev->hw_res.download_gpiod;
     guidev->tms->hw_res.irq_gpiod = guidev->hw_res.irq_gpiod;
 
@@ -445,7 +445,7 @@ void guidev_dev_shutdown(struct i2c_client *client)
     }
 
     /* WAIT_TIME_20000US is hard reset guard time */
-    guidev->tms->set_gpio(guidev->hw_res.ven_gpiodd, OFF, WAIT_TIME_NONE, WAIT_TIME_20000US);
+    guidev->tms->set_gpio(guidev->hw_res.ven_gpiod, OFF, WAIT_TIME_NONE, WAIT_TIME_20000US);
 }
 
 static int guide_suspend(struct device *device)

@@ -556,7 +556,7 @@ int nfc_irq_register(struct nfc_info *nfc)
 {
     int ret;
 
-    nfc->client->irq = gpiod_to_irq(nfc->hw_res.irq_gpiodd);
+    nfc->client->irq = gpiod_to_irq(nfc->hw_res.irq_gpiod);
 
     if (nfc->client->irq < 0) {
         TMS_ERR("Get soft irq number failed");
@@ -678,9 +678,9 @@ int nfc_ioctl_get_ese_state(struct nfc_info *nfc, unsigned long arg)
 
 void nfc_gpio_release(struct nfc_info *nfc)
 {
-    if (nfc->hw_res.irq_gpiodd) {
-        gpiod_put(nfc->hw_res.irq_gpiodd);
-        nfc->hw_res.irq_gpiodd = NULL;
+    if (nfc->hw_res.irq_gpiod) {
+        gpiod_put(nfc->hw_res.irq_gpiod);
+        nfc->hw_res.irq_gpiod = NULL;
     }
     if (nfc->hw_res.ven_gpiod) {
         gpiod_put(nfc->hw_res.ven_gpiod);
@@ -900,8 +900,8 @@ static int nfc_gpio_configure_init(struct nfc_info *nfc)
 {
     int ret;
 
-    if (nfc->hw_res.irq_gpiodd) {
-        ret = gpiod_direction_input(nfc->hw_res.irq_gpiodd);
+    if (nfc->hw_res.irq_gpiod) {
+        ret = gpiod_direction_input(nfc->hw_res.irq_gpiod);
         if (ret < 0) {
             TMS_ERR("Unable to set irq gpio as input\n");
             return ret;
@@ -1002,10 +1002,10 @@ static int nfc_parse_dts_init(struct nfc_info *nfc)
         TMS_WARN("device-count not specified, set default\n");
     }
 
-    nfc->hw_res.irq_gpiodd = gpiod_get(nfc->i2c_dev, "tms,irq", GPIOD_IN);
-    if (IS_ERR(nfc->hw_res.irq_gpiodd)) {
-        ret = PTR_ERR(nfc->hw_res.irq_gpiodd);
-        nfc->hw_res.irq_gpiodd = NULL;
+    nfc->hw_res.irq_gpiod = gpiod_get(nfc->i2c_dev, "tms,irq", GPIOD_IN);
+    if (IS_ERR(nfc->hw_res.irq_gpiod)) {
+        ret = PTR_ERR(nfc->hw_res.irq_gpiod);
+        nfc->hw_res.irq_gpiod = NULL;
         TMS_ERR("Irq gpio not specified: %d\n", ret);
         return ret;
     }
@@ -1059,7 +1059,7 @@ static int nfc_parse_dts_init(struct nfc_info *nfc)
     TMS_DEBUG("NFC device name is %s, count = %d\n", nfc->dev.name,
               nfc->dev.count);
     TMS_INFO("irq_gpiod=%p, ven_gpiod=%p, dl_support=%d\n",
-             nfc->hw_res.irq_gpiodd, nfc->hw_res.ven_gpiod,
+             nfc->hw_res.irq_gpiod, nfc->hw_res.ven_gpiod,
              nfc->tms->feature.dl_support);
     return SUCCESS;
 err_free_irq:
@@ -1071,9 +1071,9 @@ err_free_irq:
         gpiod_put(nfc->hw_res.download_gpiod);
         nfc->hw_res.download_gpiod = NULL;
     }
-    if (nfc->hw_res.irq_gpiodd) {
-        gpiod_put(nfc->hw_res.irq_gpiodd);
-        nfc->hw_res.irq_gpiodd = NULL;
+    if (nfc->hw_res.irq_gpiod) {
+        gpiod_put(nfc->hw_res.irq_gpiod);
+        nfc->hw_res.irq_gpiod = NULL;
     }
     TMS_ERR("Failed, ret = %d\n", ret);
     return ret;
