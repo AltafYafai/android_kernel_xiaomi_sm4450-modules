@@ -53,11 +53,10 @@
 #include <linux/compat.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/of_platform.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/regulator/consumer.h>
-#include <linux/gpio.h>
 #include <linux/input.h>
 #include <linux/netlink.h>
 #include <linux/cdev.h>
@@ -118,13 +117,13 @@ struct silfp_data {
     struct input_dev *input;
 
     spinlock_t irq_lock;
-    int    int_port;
+    struct gpio_desc *int_gpiod;
     int    irq;
     s32    irq_is_disable;
     int    irq_no_use;
     int    irq_ignore;
     s32    power_is_off;
-    int    rst_port;
+    struct gpio_desc *rst_gpiod;
     struct work_struct  work;
     struct completion done;
     struct wake_lock wakelock;
@@ -153,8 +152,8 @@ struct silfp_data {
     struct regulator *vddio_ldo;
 #endif /* BSP_SIL_POWER_SUPPLY_REGULATOR */
 #ifdef BSP_SIL_POWER_SUPPLY_GPIO
-    int avdd_port;
-    int vddio_port;
+    struct gpio_desc *avdd_gpiod;
+    struct gpio_desc *vddio_gpiod;
 #endif /* BSP_SIL_POWER_SUPPLY_GPIO */
 #ifdef PROC_NODE
     struct proc_dir_entry *proc_root;
@@ -590,8 +589,8 @@ static int silfp_wait_irq(struct silfp_data *fp_dev)
 static int silfp_irq_status(struct silfp_data *fp_dev)
 {
     // this function is obsolete, for test purpose only.
-    if (fp_dev->int_port >= 0) {
-        return gpio_get_value(fp_dev->int_port);
+    if (fp_dev->int_gpiod) {
+        return gpiod_get_value(fp_dev->int_gpiod);
     }
     return -1;
 }
@@ -605,7 +604,7 @@ static irqreturn_t silfp_irq_handler(int irq, void *dev_id)
     }
 
 #ifdef BSP_SIL_IRQ_CONFIRM
-    if (gpio_get_value(fp_dev->int_port)) {
+    if (gpiod_get_value(fp_dev->int_gpiod)) {
 #else
     if (true) {
 #endif /* BSP_SIL_IRQ_CONFIRM */
@@ -959,16 +958,16 @@ static int silfp_resource_deinit(struct silfp_data *fp_dev)
                 free_irq(fp_dev->irq, fp_dev);
             }
 
-            gpio_direction_input(fp_dev->int_port);
-#if !defined(BSP_SIL_PLAT_MTK)
-            gpio_free(fp_dev->int_port);
-            if (fp_dev->rst_port >= 0) {
-                gpio_free(fp_dev->rst_port);
+            if (fp_dev->int_gpiod) {
+                gpiod_direction_input(fp_dev->int_gpiod);
+                gpiod_put(fp_dev->int_gpiod);
+                fp_dev->int_gpiod = NULL;
             }
-#endif /* !BSP_SIL_PLAT_MTK */
+            if (fp_dev->rst_gpiod) {
+                gpiod_put(fp_dev->rst_gpiod);
+                fp_dev->rst_gpiod = NULL;
+            }
             fp_dev->irq_no_use = 0;
-            fp_dev->int_port = -1;
-            fp_dev->rst_port = -1;
 
             silfp_input_deinit(fp_dev);
             silfp_power_deinit(fp_dev);

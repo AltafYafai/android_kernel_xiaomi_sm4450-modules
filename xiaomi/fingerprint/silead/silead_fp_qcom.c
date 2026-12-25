@@ -76,11 +76,11 @@ static void silfp_hw_poweron(struct silfp_data *fp_dev)
 #endif /* BSP_SIL_POWER_SUPPLY_PINCTRL */
 
 #ifdef BSP_SIL_POWER_SUPPLY_GPIO
-    if ( fp_dev->avdd_port >= 0 ) {
-        err = gpio_direction_output(fp_dev->avdd_port, 1);
+    if (fp_dev->avdd_gpiod) {
+        err = gpiod_direction_output(fp_dev->avdd_gpiod, 1);
     }
-    if ( fp_dev->vddio_port >= 0 ) {
-        err = gpio_direction_output(fp_dev->vddio_port, 1);
+    if (fp_dev->vddio_gpiod) {
+        err = gpiod_direction_output(fp_dev->vddio_gpiod, 1);
     }
 #endif /* BSP_SIL_POWER_SUPPLY_GPIO */
     fp_dev->power_is_off = 0;
@@ -107,11 +107,11 @@ static void silfp_hw_poweroff(struct silfp_data *fp_dev)
 #endif /* BSP_SIL_POWER_SUPPLY_PINCTRL */
 
 #ifdef BSP_SIL_POWER_SUPPLY_GPIO
-    if ( fp_dev->avdd_port >= 0 ) {
-        gpio_direction_output(fp_dev->avdd_port, 0);
+    if (fp_dev->avdd_gpiod) {
+        gpiod_direction_output(fp_dev->avdd_gpiod, 0);
     }
-    if ( fp_dev->vddio_port >= 0 ) {
-        gpio_direction_output(fp_dev->vddio_port, 0);
+    if (fp_dev->vddio_gpiod) {
+        gpiod_direction_output(fp_dev->vddio_gpiod, 0);
     }
 #endif /* BSP_SIL_POWER_SUPPLY_GPIO */
     fp_dev->power_is_off = 1;
@@ -144,15 +144,15 @@ static void silfp_power_deinit(struct silfp_data *fp_dev)
 #endif /* BSP_SIL_POWER_SUPPLY_PINCTRL */
 
 #ifdef BSP_SIL_POWER_SUPPLY_GPIO
-    if ( fp_dev->avdd_port >= 0 ) {
-        gpio_direction_output(fp_dev->avdd_port, 0);
-        gpio_free(fp_dev->avdd_port);
-        fp_dev->avdd_port = -1;
+    if (fp_dev->avdd_gpiod) {
+        gpiod_direction_output(fp_dev->avdd_gpiod, 0);
+        gpiod_put(fp_dev->avdd_gpiod);
+        fp_dev->avdd_gpiod = NULL;
     }
-    if ( fp_dev->vddio_port >= 0 ) {
-        gpio_direction_output(fp_dev->vddio_port, 0);
-        gpio_free(fp_dev->vddio_port);
-        fp_dev->vddio_port = -1;
+    if (fp_dev->vddio_gpiod) {
+        gpiod_direction_output(fp_dev->vddio_gpiod, 0);
+        gpiod_put(fp_dev->vddio_gpiod);
+        fp_dev->vddio_gpiod = NULL;
     }
 #endif /* BSP_SIL_POWER_SUPPLY_GPIO */
 }
@@ -162,17 +162,17 @@ static void silfp_power_deinit(struct silfp_data *fp_dev)
 /* -------------------------------------------------------------------- */
 static void silfp_hw_reset(struct silfp_data *fp_dev, u8 delay)
 {
-    LOG_MSG_DEBUG(INFO_LOG, "[%s] enter, port=%d\n", __func__, fp_dev->rst_port);
+    LOG_MSG_DEBUG(INFO_LOG, "[%s] enter\n", __func__);
 
-    if ( fp_dev->rst_port >= 0 ) {
-        gpio_direction_output(fp_dev->rst_port, 0);
-        if (fp_dev->irq_no_use && fp_dev->int_port >= 0) {
-            gpio_direction_output(fp_dev->int_port, 1);
+    if (fp_dev->rst_gpiod) {
+        gpiod_direction_output(fp_dev->rst_gpiod, 0);
+        if (fp_dev->irq_no_use && fp_dev->int_gpiod) {
+            gpiod_direction_output(fp_dev->int_gpiod, 1);
         }
         mdelay((delay?delay:5)*RESET_TIME_MULTIPLE);
-        gpio_direction_output(fp_dev->rst_port, 1);
-        if (fp_dev->irq_no_use && fp_dev->int_port >= 0) {
-            gpio_direction_output(fp_dev->int_port, 0);
+        gpiod_direction_output(fp_dev->rst_gpiod, 1);
+        if (fp_dev->irq_no_use && fp_dev->int_gpiod) {
+            gpiod_direction_output(fp_dev->int_gpiod, 0);
         }
 
         mdelay((delay?delay:3)*RESET_TIME_MULTIPLE);
@@ -184,7 +184,7 @@ static void silfp_hw_reset(struct silfp_data *fp_dev, u8 delay)
 /* -------------------------------------------------------------------- */
 static void silfp_pwdn(struct silfp_data *fp_dev, u8 flag_avdd)
 {
-    LOG_MSG_DEBUG(INFO_LOG, "[%s] enter, port=%d\n", __func__, fp_dev->rst_port);
+    LOG_MSG_DEBUG(INFO_LOG, "[%s] enter\n", __func__);
 
     if (SIFP_PWDN_FLASH == flag_avdd) {
         silfp_hw_poweroff(fp_dev);
@@ -192,10 +192,10 @@ static void silfp_pwdn(struct silfp_data *fp_dev, u8 flag_avdd)
         silfp_hw_poweron(fp_dev);
     }
 
-    if ( fp_dev->rst_port >= 0 ) {
-        gpio_direction_output(fp_dev->rst_port, 0);
-        if (fp_dev->irq_no_use && fp_dev->int_port >= 0) {
-            gpio_direction_output(fp_dev->int_port, 1);
+    if (fp_dev->rst_gpiod) {
+        gpiod_direction_output(fp_dev->rst_gpiod, 0);
+        if (fp_dev->irq_no_use && fp_dev->int_gpiod) {
+            gpiod_direction_output(fp_dev->int_gpiod, 1);
         }
     }
 
@@ -416,14 +416,11 @@ static int silfp_irq_to_reset_init(struct silfp_data *fp_dev)
     silfp_irq_disable(fp_dev);
     free_irq(fp_dev->irq, fp_dev);
 
-    if (fp_dev->int_port >= 0) {
-        gpio_free(fp_dev->int_port);
-        ret = gpio_request(fp_dev->int_port, "SILFP_IRQ_TO_RST_PIN");
+    if (fp_dev->int_gpiod) {
+        ret = gpiod_direction_output(fp_dev->int_gpiod, 0);
         if (ret < 0) {
-            LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request GPIO=%d, ret=%d",__func__,(s32)fp_dev->int_port, ret);
+            LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to switch IRQ GPIO to output, ret=%d", __func__, ret);
             return -ENODEV;
-        } else {
-            gpio_direction_output(fp_dev->int_port, 0);
         }
     }
 
@@ -451,7 +448,9 @@ static int silfp_set_feature(struct silfp_data *fp_dev, u8 feature)
 static int silfp_resource_init(struct silfp_data *fp_dev, struct fp_dev_init_t *dev_info)
 {
     int status = 0;
-    int ret;
+    int ret = 0;
+
+    struct device *dev = &fp_dev->spi->dev;
 
     if (atomic_read(&fp_dev->init)) {
         atomic_inc(&fp_dev->init);
@@ -459,60 +458,46 @@ static int silfp_resource_init(struct silfp_data *fp_dev, struct fp_dev_init_t *
         return status;
     }
 
-    fp_dev->int_port = -1;
-    fp_dev->rst_port = -1;
+    fp_dev->int_gpiod = NULL;
+    fp_dev->rst_gpiod = NULL;
     silfp_parse_dts(fp_dev);
 #ifdef BSP_SIL_POWER_SUPPLY_GPIO
-    fp_dev->avdd_port = of_get_named_gpio(fp_dev->spi->dev.of_node, "avdd-gpios", 0);
-    fp_dev->vddio_port = of_get_named_gpio(fp_dev->spi->dev.of_node, "vddio-gpios", 0);
-    if (fp_dev->avdd_port >= 0 ) {
-        gpio_free(fp_dev->avdd_port);
-        ret = gpio_request(fp_dev->avdd_port, "avdd-gpios");
-        if (ret < 0) {
-            LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request GPIO=%d, ret=%d",__func__,(s32)fp_dev->avdd_port, ret);
-            status = -ENODEV;
-            goto err_avdd;
-        }
+    fp_dev->avdd_gpiod = gpiod_get_optional(dev, "avdd", GPIOD_ASIS);
+    if (IS_ERR(fp_dev->avdd_gpiod)) {
+        ret = PTR_ERR(fp_dev->avdd_gpiod);
+        fp_dev->avdd_gpiod = NULL;
+        LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request avdd-gpios, ret=%d", __func__, ret);
+        status = -ENODEV;
+        goto err_avdd;
     }
 
-    if (fp_dev->vddio_port >= 0 ) {
-        gpio_free(fp_dev->vddio_port);
-        ret = gpio_request(fp_dev->vddio_port, "SILFP_VDDIO_PIN");
-        if (ret < 0) {
-            LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request GPIO=%d, ret=%d",__func__,(s32)fp_dev->vddio_port, ret);
-            status = -ENODEV;
-            goto err_vddio;
-        }
+    fp_dev->vddio_gpiod = gpiod_get_optional(dev, "vddio", GPIOD_ASIS);
+    if (IS_ERR(fp_dev->vddio_gpiod)) {
+        ret = PTR_ERR(fp_dev->vddio_gpiod);
+        fp_dev->vddio_gpiod = NULL;
+        LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request vddio-gpios, ret=%d", __func__, ret);
+        status = -ENODEV;
+        goto err_vddio;
     }
 #endif /* BSP_SIL_POWER_SUPPLY_GPIO */
     silfp_hw_poweron(fp_dev);
-    fp_dev->int_port = of_get_named_gpio(fp_dev->spi->dev.of_node, "irq-gpios", 0);
-    fp_dev->rst_port = of_get_named_gpio(fp_dev->spi->dev.of_node, "rst-gpios", 0);
-    LOG_MSG_DEBUG(INFO_LOG, "[%s] int_port %d, rst_port %d.\n",__func__,fp_dev->int_port,fp_dev->rst_port);
-    if (fp_dev->int_port >= 0 ) {
-        gpio_free(fp_dev->int_port);
-    }
-
-    if (fp_dev->rst_port >= 0 ) {
-        gpio_free(fp_dev->rst_port);
-    }
-
-    ret = gpio_request(fp_dev->int_port, "SILFP_INT_IRQ");
-    if (ret < 0) {
-        LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request GPIO=%d, ret=%d",__func__,(s32)fp_dev->int_port, ret);
+    fp_dev->int_gpiod = gpiod_get(dev, "irq", GPIOD_IN);
+    if (IS_ERR(fp_dev->int_gpiod)) {
+        ret = PTR_ERR(fp_dev->int_gpiod);
+        fp_dev->int_gpiod = NULL;
+        LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request irq-gpios, ret=%d", __func__, ret);
         status = -ENODEV;
         goto err;
     } else {
-        gpio_direction_input(fp_dev->int_port);
-        fp_dev->irq = gpio_to_irq(fp_dev->int_port);
+        fp_dev->irq = gpiod_to_irq(fp_dev->int_gpiod);
         fp_dev->irq_is_disable = 0;
 
-        ret  = request_irq(fp_dev->irq,
-                           silfp_irq_handler,
-                           IRQ_TYPE_EDGE_RISING, //IRQ_TYPE_LEVEL_HIGH, //irq_table[ts->int_trigger_type],
-                           "silfp",
-                           fp_dev);
-        if ( ret < 0 ) {
+        ret = request_irq(fp_dev->irq,
+                          silfp_irq_handler,
+                          IRQ_TYPE_EDGE_RISING,
+                          "silfp",
+                          fp_dev);
+        if (ret < 0) {
             LOG_MSG_DEBUG(ERR_LOG, "[%s] Filed to request_irq (%d), ert=%d",__func__,fp_dev->irq, ret);
             status = -ENODEV;
             goto err_irq;
@@ -523,15 +508,13 @@ static int silfp_resource_init(struct silfp_data *fp_dev, struct fp_dev_init_t *
         }
     }
 
-    if (fp_dev->rst_port >= 0 ) {
-        ret = gpio_request(fp_dev->rst_port, "SILFP_RST_PIN");
-        if (ret < 0) {
-            LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request GPIO=%d, ret=%d",__func__,(s32)fp_dev->rst_port, ret);
-            status = -ENODEV;
-            goto err_rst;
-        } else {
-            gpio_direction_output(fp_dev->rst_port, 1);
-        }
+    fp_dev->rst_gpiod = gpiod_get_optional(dev, "rst", GPIOD_OUT_HIGH);
+    if (IS_ERR(fp_dev->rst_gpiod)) {
+        ret = PTR_ERR(fp_dev->rst_gpiod);
+        fp_dev->rst_gpiod = NULL;
+        LOG_MSG_DEBUG(ERR_LOG, "[%s] Failed to request rst-gpios, ret=%d", __func__, ret);
+        status = -ENODEV;
+        goto err_rst;
     }
 
     if (!ret) {
@@ -559,31 +542,36 @@ static int silfp_resource_init(struct silfp_data *fp_dev, struct fp_dev_init_t *
     return status;
 
 err_input:
-    if (fp_dev->rst_port >= 0 ) {
-        gpio_free(fp_dev->rst_port);
+    if (fp_dev->rst_gpiod) {
+        gpiod_put(fp_dev->rst_gpiod);
+        fp_dev->rst_gpiod = NULL;
     }
 
 err_rst:
     free_irq(fp_dev->irq, fp_dev);
-    gpio_direction_input(fp_dev->int_port);
+    gpiod_direction_input(fp_dev->int_gpiod);
 
 err_irq:
-    gpio_free(fp_dev->int_port);
+    if (fp_dev->int_gpiod) {
+        gpiod_put(fp_dev->int_gpiod);
+        fp_dev->int_gpiod = NULL;
+    }
 
 #ifdef BSP_SIL_POWER_SUPPLY_GPIO
-    gpio_free(fp_dev->vddio_port);
+    if (fp_dev->vddio_gpiod) {
+        gpiod_put(fp_dev->vddio_gpiod);
+        fp_dev->vddio_gpiod = NULL;
+    }
 err_vddio:
-    gpio_free(fp_dev->avdd_port);
+    if (fp_dev->avdd_gpiod) {
+        gpiod_put(fp_dev->avdd_gpiod);
+        fp_dev->avdd_gpiod = NULL;
+    }
 
 err_avdd:
-    fp_dev->avdd_port  = -1;
-    fp_dev->vddio_port = -1;
 #endif /* BSP_SIL_POWER_SUPPLY_GPIO */
 
 err:
-    fp_dev->int_port = -1;
-    fp_dev->rst_port = -1;
-
     return status;
 }
 
