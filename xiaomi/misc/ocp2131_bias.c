@@ -1,9 +1,8 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/of_device.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/of_irq.h>
-#include <linux/gpio.h>
 #include <linux/i2c.h>
 #include <linux/init.h>
 #include <linux/interrupt.h>
@@ -24,8 +23,8 @@ struct ocp2131 {
 	struct device *dev;
 	struct i2c_client *client;
 	struct mutex i2c_rw_lock;
-	int enp_gpio;
-	int enn_gpio;
+	struct gpio_desc *enp_gpiod;
+	struct gpio_desc *enn_gpiod;
 };
 /*
  * static int __ocp2131_read_reg(struct ocp2131 *ocp, u8 reg, u8 *data)
@@ -79,31 +78,19 @@ static int ocp2131_write_reg(struct ocp2131 *ocp, u8 reg, u8 data)
  * }*/
 
 
-static void ocp2131_parse_dt(struct device *dev, struct ocp2131 *ocp)
+static int ocp2131_parse_dt(struct device *dev, struct ocp2131 *ocp)
 {
-	struct device_node *np = dev->of_node;
-	int ret;
+	ocp->enp_gpiod = devm_gpiod_get_optional(dev, "lcm-enp", GPIOD_OUT_HIGH);
+	if (IS_ERR(ocp->enp_gpiod))
+		return dev_err_probe(dev, PTR_ERR(ocp->enp_gpiod),
+				     "failed to get lcm-enp gpio\n");
 
-	ocp->enp_gpio = of_get_named_gpio(np, "lcm-enp-gpio", 0);
-	pr_info("enp_gpio: %d\n", ocp->enp_gpio);
+	ocp->enn_gpiod = devm_gpiod_get_optional(dev, "lcm-enn", GPIOD_OUT_HIGH);
+	if (IS_ERR(ocp->enn_gpiod))
+		return dev_err_probe(dev, PTR_ERR(ocp->enn_gpiod),
+				     "failed to get lcm-enn gpio\n");
 
-	ocp->enn_gpio = of_get_named_gpio(np, "lcm-enn-gpio", 0);
-	pr_info("enn_gpio: %d\n", ocp->enn_gpio);
-
-	if (gpio_is_valid(ocp->enp_gpio)) {
-		ret = gpio_request(ocp->enp_gpio, "lcm-enp-gpio");
-		if (ret < 0) {
-			pr_err("failed to request lcm-enp-gpio\n");
-		}
-		pr_info("enp_gpio is valid!\n");
-	}
-	if (gpio_is_valid(ocp->enn_gpio)) {
-		ret = gpio_request(ocp->enn_gpio, "lcm-enn-gpio");
-		if (ret < 0) {
-			pr_err("failed to request lcm-enn-gpio\n");
-		}
-		pr_info("enn_gpio is valid!\n");
-	}
+	return 0;
 }
 
 void ocp2131_enable(void)
@@ -117,9 +104,9 @@ void ocp2131_enable(void)
 
 	pr_info("%s: entry\n", __func__);
 
-	gpio_set_value(ocp->enp_gpio, 1);
+	gpiod_set_value_cansleep(ocp->enp_gpiod, 1);
 	udelay(5000);
-	gpio_set_value(ocp->enn_gpio, 1);
+	gpiod_set_value_cansleep(ocp->enn_gpiod, 1);
 
 	ocp2131_write_reg(ocp, OCP2131_Positive_Output, OCP2131_Set_voltage);
 	ocp2131_write_reg(ocp, OCP2131_Negative_Output, OCP2131_Set_voltage);
@@ -138,15 +125,17 @@ void ocp2131_disable(void)
 
 	pr_info("%s: entry\n", __func__);
 
-	gpio_set_value(ocp->enn_gpio, 0);
+	gpiod_set_value_cansleep(ocp->enn_gpiod, 0);
 	udelay(1500);
-	gpio_set_value(ocp->enp_gpio, 0);
+	gpiod_set_value_cansleep(ocp->enp_gpiod, 0);
 }
 EXPORT_SYMBOL_GPL(ocp2131_disable);
 
 static int ocp2131_bias_probe(struct i2c_client *client)
 {
 	struct ocp2131 *ocp;
+	int ret;
+
 	pr_info("Enter ocp2131_bias_probe\n");
 	ocp = devm_kzalloc(&client->dev, sizeof(struct ocp2131), GFP_KERNEL);
 	if (!ocp) {
@@ -157,7 +146,9 @@ static int ocp2131_bias_probe(struct i2c_client *client)
 	ocp->client = client;
 	gclient = client;
 	i2c_set_clientdata(client, ocp);
-	ocp2131_parse_dt(&client->dev, ocp);
+	ret = ocp2131_parse_dt(&client->dev, ocp);
+	if (ret)
+		return ret;
 	mutex_init(&ocp->i2c_rw_lock);
 	ocp2131_write_reg(ocp, OCP2131_Positive_Output, OCP2131_Set_voltage);
 	ocp2131_write_reg(ocp, OCP2131_Negative_Output, OCP2131_Set_voltage);

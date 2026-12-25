@@ -6,7 +6,7 @@
 #include <linux/uaccess.h>
 #include <linux/delay.h>
 #include <linux/types.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/device.h>
@@ -80,25 +80,13 @@ static int ktd3136_masked_write(struct i2c_client *client,
 }
 #endif
 
-static void ktd_parse_dt(struct device *dev, struct ktd3136_chip *chip)
+static int ktd3136_gpio_init(struct device *dev, struct ktd3136_chip *chip)
 {
-	struct device_node *np = dev->of_node;
+	chip->hwen_gpiod = devm_gpiod_get_optional(dev, "ktd,hwen", GPIOD_OUT_HIGH);
+	if (IS_ERR(chip->hwen_gpiod))
+		return dev_err_probe(dev, PTR_ERR(chip->hwen_gpiod),
+				     "failed to get ktd,hwen gpio\n");
 
-	chip->hwen_gpio = of_get_named_gpio(np, "ktd,hwen-gpio", 0);
-	pr_info("hwen: %d\n", chip->hwen_gpio);
-}
-
-static int ktd3136_gpio_init(struct ktd3136_chip *chip)
-{
-	int ret;
-	if (gpio_is_valid(chip->hwen_gpio)) {
-		ret = gpio_request(chip->hwen_gpio, "ktd_hwen_gpio");
-		if (ret < 0) {
-			pr_err("failed to request gpio\n");
-			return  -ENOMEM;
-		}
-		pr_err("ktd3136 gpio is valid!\n");
-	}
 	return 0;
 }
 
@@ -509,6 +497,7 @@ static DEVICE_ATTR_RW(hbm);
 static int ktd3136_probe(struct i2c_client *client)
 {
 	struct ktd3136_chip *chip;
+	int ret;
 	dev_info(&client->dev, " ktd3136_bl probe start\n");
 	chip = devm_kzalloc(&client->dev, sizeof(*chip), GFP_KERNEL);
 	if (!chip) {
@@ -523,9 +512,9 @@ static int ktd3136_probe(struct i2c_client *client)
 	chip->client = client;
 	g_blclient = client;
 
-	ktd_parse_dt(&client->dev, chip);
-	ktd3136_gpio_init(chip);
-	gpio_set_value(chip->hwen_gpio, 1);
+	ret = ktd3136_gpio_init(&client->dev, chip);
+	if (ret)
+		return ret;
 	i2c_set_clientdata(client, chip);
 
 	ktd3136_read_reg(chip->client, 0x00, &g_bl_id);
@@ -547,8 +536,7 @@ static void ktd3136_remove(struct i2c_client *client)
 	struct ktd3136_chip *chip = i2c_get_clientdata(client);
 
 	device_remove_file(&client->dev, &dev_attr_hbm);
-	gpio_set_value(chip->hwen_gpio, 0);
-	gpio_free(chip->hwen_gpio);
+	gpiod_set_value_cansleep(chip->hwen_gpiod, 0);
 
 	ktd_node_deinit();
 }

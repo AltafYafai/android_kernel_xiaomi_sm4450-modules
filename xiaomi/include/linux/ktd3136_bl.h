@@ -4,7 +4,7 @@
 void ktd3136_reg_init(bool which_display);
 
 struct ktd3136_chip {
-	int hwen_gpio;
+	struct gpio_desc *hwen_gpiod;
 	struct i2c_client *client;
 	struct device *dev;
 	struct mutex i2c_rw_lock;
