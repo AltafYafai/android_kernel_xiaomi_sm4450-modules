@@ -19,10 +19,9 @@
 #include <linux/module.h>
 #include <linux/interrupt.h>
 #include <linux/irq.h>
-#include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/proc_fs.h>
 #include <linux/input/mt.h>
-#include <linux/of_gpio.h>
 #include <linux/of_irq.h>
 #include "nt36xxx.h"
 #include <linux/hardware_info.h>
@@ -1114,13 +1113,6 @@ static int32_t nvt_parse_dt(struct device *dev)
 	struct device_node *np = dev->of_node;
 	int32_t ret = 0;
 
-#if NVT_TOUCH_SUPPORT_HW_RST
-	ts->reset_gpio = of_get_named_gpio(np, "novatek,reset-gpio", 0);
-	NVT_LOG("novatek,reset-gpio=%d\n", ts->reset_gpio);
-#endif
-	ts->irq_gpio = of_get_named_gpio(np, "novatek,irq-gpio", 0);
-	NVT_LOG("novatek,irq-gpio=%d\n", ts->irq_gpio);
-
 	ts->pen_support = of_property_read_bool(np, "novatek,pen-support");
 	NVT_LOG("novatek,pen-support=%d\n", ts->pen_support);
 
@@ -1149,10 +1141,6 @@ static int32_t nvt_parse_dt(struct device *dev)
 #else
 static int32_t nvt_parse_dt(struct device *dev)
 {
-#if NVT_TOUCH_SUPPORT_HW_RST
-	ts->reset_gpio = NVTTOUCH_RST_PIN;
-#endif
-	ts->irq_gpio = NVTTOUCH_INT_PIN;
 	return 0;
 }
 #endif
@@ -1166,53 +1154,25 @@ return:
 *******************************************************/
 static int nvt_gpio_config(struct nvt_ts_data *ts)
 {
-	int32_t ret = 0;
+	struct device *dev = &ts->client->dev;
 
 #if NVT_TOUCH_SUPPORT_HW_RST
-	/* request RST-pin (Output/High) */
-	if (gpio_is_valid(ts->reset_gpio)) {
-		ret = gpio_request_one(ts->reset_gpio, GPIOF_OUT_INIT_LOW, "NVT-tp-rst");
-		if (ret) {
-			NVT_ERR("Failed to request NVT-tp-rst GPIO\n");
-			goto err_request_reset_gpio;
-		}
+	/* request RST-pin (Output/Low) */
+	ts->reset_gpiod = devm_gpiod_get_optional(dev, "novatek,reset", GPIOD_OUT_LOW);
+	if (IS_ERR(ts->reset_gpiod)) {
+		NVT_ERR("Failed to request NVT-tp-rst GPIO\n");
+		return PTR_ERR(ts->reset_gpiod);
 	}
 #endif
 
 	/* request INT-pin (Input) */
-	if (gpio_is_valid(ts->irq_gpio)) {
-		ret = gpio_request_one(ts->irq_gpio, GPIOF_IN, "NVT-int");
-		if (ret) {
-			NVT_ERR("Failed to request NVT-int GPIO\n");
-			goto err_request_irq_gpio;
-		}
+	ts->irq_gpiod = devm_gpiod_get_optional(dev, "novatek,irq", GPIOD_IN);
+	if (IS_ERR(ts->irq_gpiod)) {
+		NVT_ERR("Failed to request NVT-int GPIO\n");
+		return PTR_ERR(ts->irq_gpiod);
 	}
 
-	return ret;
-
-err_request_irq_gpio:
-#if NVT_TOUCH_SUPPORT_HW_RST
-	gpio_free(ts->reset_gpio);
-err_request_reset_gpio:
-#endif
-	return ret;
-}
-
-/*******************************************************
-Description:
-	Novatek touchscreen deconfig gpio
-
-return:
-	n.a.
-*******************************************************/
-static void nvt_gpio_deconfig(struct nvt_ts_data *ts)
-{
-	if (gpio_is_valid(ts->irq_gpio))
-		gpio_free(ts->irq_gpio);
-#if NVT_TOUCH_SUPPORT_HW_RST
-	if (gpio_is_valid(ts->reset_gpio))
-		gpio_free(ts->reset_gpio);
-#endif
+	return 0;
 }
 
 static uint8_t nvt_fw_recovery(uint8_t *point_data)
@@ -2304,7 +2264,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	nvt_eng_reset();
 
 #if NVT_TOUCH_SUPPORT_HW_RST
-	gpio_set_value(ts->reset_gpio, 1);
+	gpiod_set_value(ts->reset_gpiod, 1);
 #endif
 
 	// need 10ms delay after POR(power on reset)
@@ -2434,8 +2394,8 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	} /* if (ts->pen_support) */
 
 	//---set int-pin & request irq---
-	client->irq = gpio_to_irq(ts->irq_gpio);
-	if (client->irq) {
+	client->irq = ts->irq_gpiod ? gpiod_to_irq(ts->irq_gpiod) : 0;
+	if (client->irq > 0) {
 		NVT_LOG("int_trigger_type=%d\n", ts->int_trigger_type);
 		ts->irq_enabled = true;
 		ret = request_threaded_irq(client->irq, NULL, nvt_ts_work_func,
@@ -2661,7 +2621,6 @@ err_input_dev_alloc_failed:
 err_chipvertrim_failed:
 	mutex_destroy(&ts->xbuf_lock);
 	mutex_destroy(&ts->lock);
-	nvt_gpio_deconfig(ts);
 err_gpio_config_failed:
 err_spi_setup:
 err_ckeck_full_duplex:
@@ -2757,7 +2716,6 @@ static void nvt_ts_remove(struct spi_device *client)
 	mutex_destroy(&ts->xbuf_lock);
 	mutex_destroy(&ts->lock);
 
-	nvt_gpio_deconfig(ts);
 
 	if (ts->pen_support) {
 		if (ts->pen_input_dev) {
@@ -2963,7 +2921,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 
 	// please make sure display reset(RESX) sequence and mipi dsi cmds sent before this
 #if NVT_TOUCH_SUPPORT_HW_RST
-	gpio_set_value(ts->reset_gpio, 1);
+	gpiod_set_value(ts->reset_gpiod, 1);
 #endif
 	if (nvt_update_firmware(BOOT_UPDATE_FIRMWARE_NAME)) {
 		NVT_ERR("download firmware failed, ignore check fw state\n");
