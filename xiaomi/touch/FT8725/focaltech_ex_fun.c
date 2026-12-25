@@ -952,7 +952,9 @@ static ssize_t fts_driverinfo_show(
 
     count += snprintf(buf + count, PAGE_SIZE,
                       "reset gpio:%d,int gpio:%d,irq:%d\n",
-                      pdata->reset_gpio, pdata->irq_gpio, ts_data->irq);
+                      pdata->reset_gpiod ? desc_to_gpio(pdata->reset_gpiod) : -1,
+                      pdata->irq_gpiod ? desc_to_gpio(pdata->irq_gpiod) : -1,
+                      ts_data->irq);
 
     count += snprintf(buf + count, PAGE_SIZE, "IC ID:0x%02x%02x\n",
                       ts_data->ic_info.ids.chip_idh,

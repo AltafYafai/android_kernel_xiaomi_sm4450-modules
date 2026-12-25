@@ -33,7 +33,7 @@
 *****************************************************************************/
 #include <linux/of.h>
 #include <linux/of_device.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/of_irq.h>
 /* N19 code for HQ-351947 by jiyongfei at 2023/3/4 start */
 #include <linux/soc/qcom/smem.h>
@@ -363,9 +363,9 @@ void fts_tp_state_recovery(struct fts_ts_data *ts_data)
 int fts_reset_proc(int hdelayms)
 {
     FTS_DEBUG("tp reset");
-    gpio_direction_output(fts_data->pdata->reset_gpio, 0);
+    gpiod_direction_output(fts_data->pdata->reset_gpiod, 0);
     msleep(1);
-    gpio_direction_output(fts_data->pdata->reset_gpio, 1);
+    gpiod_direction_output(fts_data->pdata->reset_gpiod, 1);
     if (hdelayms) {
         msleep(hdelayms);
     }
@@ -1360,7 +1360,7 @@ static int fts_irq_registration(struct fts_ts_data *ts_data)
     int ret = 0;
     struct fts_ts_platform_data *pdata = ts_data->pdata;
 
-    ts_data->irq = gpio_to_irq(pdata->irq_gpio);
+    ts_data->irq = pdata->irq_gpiod ? gpiod_to_irq(pdata->irq_gpiod) : 0;
     pdata->irq_gpio_flags = IRQF_TRIGGER_FALLING | IRQF_ONESHOT;
     FTS_INFO("irq:%d, flag:%x", ts_data->irq, pdata->irq_gpio_flags);
     ret = request_threaded_irq(ts_data->irq, NULL, fts_irq_handler,
@@ -1634,7 +1634,7 @@ static int fts_power_source_ctrl(struct fts_ts_data *ts_data, int enable)
     if (enable) {
         if (ts_data->power_disabled) {
             FTS_DEBUG("regulator enable !");
-            gpio_direction_output(ts_data->pdata->reset_gpio, 0);
+            gpiod_direction_output(ts_data->pdata->reset_gpiod, 0);
             msleep(1);
             ret = regulator_enable(ts_data->vdd);
             if (ret) {
@@ -1652,7 +1652,7 @@ static int fts_power_source_ctrl(struct fts_ts_data *ts_data, int enable)
     } else {
         if (!ts_data->power_disabled) {
             FTS_DEBUG("regulator disable !");
-            gpio_direction_output(ts_data->pdata->reset_gpio, 0);
+            gpiod_direction_output(ts_data->pdata->reset_gpiod, 0);
             msleep(1);
             ret = regulator_disable(ts_data->vdd);
             if (ret) {
@@ -1790,51 +1790,25 @@ static int fts_power_source_resume(struct fts_ts_data *ts_data)
 
 static int fts_gpio_configure(struct fts_ts_data *data)
 {
-    int ret = 0;
+    struct device *dev = data->dev;
 
     FTS_FUNC_ENTER();
     /* request irq gpio */
-    if (gpio_is_valid(data->pdata->irq_gpio)) {
-        ret = gpio_request(data->pdata->irq_gpio, "fts_irq_gpio");
-        if (ret) {
-            FTS_ERROR("[GPIO]irq gpio request failed");
-            goto err_irq_gpio_req;
-        }
-
-        ret = gpio_direction_input(data->pdata->irq_gpio);
-        if (ret) {
-            FTS_ERROR("[GPIO]set_direction for irq gpio failed");
-            goto err_irq_gpio_dir;
-        }
+    data->pdata->irq_gpiod = devm_gpiod_get_optional(dev, "focaltech,irq", GPIOD_IN);
+    if (IS_ERR(data->pdata->irq_gpiod)) {
+        FTS_ERROR("[GPIO]irq gpio request failed");
+        return PTR_ERR(data->pdata->irq_gpiod);
     }
 
     /* request reset gpio */
-    if (gpio_is_valid(data->pdata->reset_gpio)) {
-        ret = gpio_request(data->pdata->reset_gpio, "fts_reset_gpio");
-        if (ret) {
-            FTS_ERROR("[GPIO]reset gpio request failed");
-            goto err_irq_gpio_dir;
-        }
-
-        ret = gpio_direction_output(data->pdata->reset_gpio, 1);
-        if (ret) {
-            FTS_ERROR("[GPIO]set_direction for reset gpio failed");
-            goto err_reset_gpio_dir;
-        }
+    data->pdata->reset_gpiod = devm_gpiod_get_optional(dev, "focaltech,reset", GPIOD_OUT_HIGH);
+    if (IS_ERR(data->pdata->reset_gpiod)) {
+        FTS_ERROR("[GPIO]reset gpio request failed");
+        return PTR_ERR(data->pdata->reset_gpiod);
     }
 
     FTS_FUNC_EXIT();
     return 0;
-
-err_reset_gpio_dir:
-    if (gpio_is_valid(data->pdata->reset_gpio))
-        gpio_free(data->pdata->reset_gpio);
-err_irq_gpio_dir:
-    if (gpio_is_valid(data->pdata->irq_gpio))
-        gpio_free(data->pdata->irq_gpio);
-err_irq_gpio_req:
-    FTS_FUNC_EXIT();
-    return ret;
 }
 
 static int fts_bus_init(struct fts_ts_data *ts_data)
@@ -1949,15 +1923,6 @@ static int fts_parse_dt(struct device *dev, struct fts_ts_platform_data *pdata)
                  pdata->key_x_coords[2], pdata->key_y_coords[2]);
     }
 
-    /* reset, irq gpio info */
-    pdata->reset_gpio = of_get_named_gpio(np, "focaltech,reset-gpio", 0);
-    if (pdata->reset_gpio < 0)
-        FTS_ERROR("Unable to get reset_gpio");
-
-    pdata->irq_gpio = of_get_named_gpio(np, "focaltech,irq-gpio", 0);
-    if (pdata->irq_gpio < 0)
-        FTS_ERROR("Unable to get irq_gpio");
-
     ret = of_property_read_u32(np, "focaltech,max-touch-number", &temp_val);
     if (ret < 0) {
         FTS_ERROR("Unable to get max-touch-number, please check dts");
@@ -1971,8 +1936,7 @@ static int fts_parse_dt(struct device *dev, struct fts_ts_platform_data *pdata)
             pdata->max_touch_number = temp_val;
     }
 
-    FTS_INFO("max touch number:%d, irq gpio:%d, reset gpio:%d",
-             pdata->max_touch_number, pdata->irq_gpio, pdata->reset_gpio);
+    FTS_INFO("max touch number:%d", pdata->max_touch_number);
 
     FTS_FUNC_EXIT();
     return 0;
@@ -2987,10 +2951,6 @@ err_irq_req:
 err_power_init:
     fts_power_source_exit(ts_data);
 #endif
-    if (gpio_is_valid(ts_data->pdata->reset_gpio))
-        gpio_free(ts_data->pdata->reset_gpio);
-    if (gpio_is_valid(ts_data->pdata->irq_gpio))
-        gpio_free(ts_data->pdata->irq_gpio);
 err_gpio_config:
     kfree_safe(ts_data->touch_buf);
 err_buffer_init:
@@ -3070,13 +3030,6 @@ int fts_ts_remove_entry(struct fts_ts_data *ts_data)
 #elif defined(CONFIG_HAS_EARLYSUSPEND)
     unregister_early_suspend(&ts_data->early_suspend);
 #endif
-
-    if (gpio_is_valid(ts_data->pdata->reset_gpio))
-        gpio_free(ts_data->pdata->reset_gpio);
-
-    if (gpio_is_valid(ts_data->pdata->irq_gpio))
-        gpio_free(ts_data->pdata->irq_gpio);
-
 
 #if FTS_POWER_SOURCE_CUST_EN
     fts_power_source_exit(ts_data);
