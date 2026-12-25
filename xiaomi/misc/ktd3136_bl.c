@@ -510,11 +510,11 @@ static int ktd3136_probe(struct i2c_client *client)
 	}
 	chip->dev = &client->dev;
 	chip->client = client;
-	g_blclient = client;
 
 	ret = ktd3136_gpio_init(&client->dev, chip);
 	if (ret)
 		return ret;
+	g_blclient = client;
 	i2c_set_clientdata(client, chip);
 
 	ktd3136_read_reg(chip->client, 0x00, &g_bl_id);

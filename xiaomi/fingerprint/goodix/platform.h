@@ -65,22 +65,32 @@ int gf_parse_dts(struct gf_dev *gf_dev)
 
 	gf_dev->reset_gpiod = gpiod_get(dev, "reset", GPIOD_OUT_LOW);
 	if (IS_ERR(gf_dev->reset_gpiod)) {
+		int err = PTR_ERR(gf_dev->reset_gpiod);
+
+		gf_dev->reset_gpiod = NULL;
 		pr_err("failed to get reset gpio!\n");
-		return PTR_ERR(gf_dev->reset_gpiod);
+		return err;
 	}
 
 	gf_dev->irq_gpiod = gpiod_get(dev, "irq", GPIOD_IN);
 	if (IS_ERR(gf_dev->irq_gpiod)) {
-		pr_err("failed to get irq gpio!\n");
+		int err = PTR_ERR(gf_dev->irq_gpiod);
+
+		gf_dev->irq_gpiod = NULL;
 		gpiod_put(gf_dev->reset_gpiod);
 		gf_dev->reset_gpiod = NULL;
-		return PTR_ERR(gf_dev->irq_gpiod);
+		pr_err("failed to get irq gpio!\n");
+		return err;
 	}
 
 	gf_dev->vreg = devm_regulator_get(&gf_dev->spi->dev, "fp_vdd_vreg");
 	if (IS_ERR_OR_NULL(gf_dev->vreg)) {
 		dev_err(&gf_dev->spi->dev,
 			"fp_vdd_vreg regulator get failed!\n");
+		gpiod_put(gf_dev->irq_gpiod);
+		gf_dev->irq_gpiod = NULL;
+		gpiod_put(gf_dev->reset_gpiod);
+		gf_dev->reset_gpiod = NULL;
 		return -EPERM;
 	}
 #endif

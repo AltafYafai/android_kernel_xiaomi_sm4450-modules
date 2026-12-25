@@ -144,11 +144,11 @@ static int ocp2131_bias_probe(struct i2c_client *client)
 	}
 	ocp->dev = &client->dev;
 	ocp->client = client;
-	gclient = client;
 	i2c_set_clientdata(client, ocp);
 	ret = ocp2131_parse_dt(&client->dev, ocp);
 	if (ret)
 		return ret;
+	gclient = client;
 	mutex_init(&ocp->i2c_rw_lock);
 	ocp2131_write_reg(ocp, OCP2131_Positive_Output, OCP2131_Set_voltage);
 	ocp2131_write_reg(ocp, OCP2131_Negative_Output, OCP2131_Set_voltage);

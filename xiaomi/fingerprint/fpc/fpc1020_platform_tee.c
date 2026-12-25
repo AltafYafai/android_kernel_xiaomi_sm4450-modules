@@ -622,8 +622,11 @@ static ssize_t compatible_all_set(struct device *dev,
 		rc = fpc1020_request_named_gpio(fpc1020, "rst", GPIOD_ASIS,
 			&fpc1020->rst_gpiod);
 		dev_err(dev, "fpc request reset result = %d\n",rc);
-		if (rc)
+		if (rc) {
+			gpiod_put(fpc1020->irq_gpiod);
+			fpc1020->irq_gpiod = NULL;
 			goto exit;
+		}
 		fpc1020->fingerprint_pinctrl = devm_pinctrl_get(dev);
 		if (IS_ERR(fpc1020->fingerprint_pinctrl)) {
 			if (PTR_ERR(fpc1020->fingerprint_pinctrl) == -EPROBE_DEFER) {
