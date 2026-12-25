@@ -2962,8 +2962,16 @@ static int32_t nvt_ts_resume(struct device *dev)
 		nvt_check_fw_reset_state(RESET_STATE_REK);
 		ts->fw_loaded = true;
 #if IS_ENABLED(CONFIG_XIAOMI_TOUCH_NOTIFIER)
-		/* The panel may turn the display off once the firmware is up */
-		xiaomi_touch_notifier_call_chain(XIAOMI_TOUCH_FW_READY_EVENT, NULL);
+		/*
+		 * The panel may turn the display off once the firmware is up.
+		 * Skip notifying aftermarket panels (fw_ver 0x12 or broken 0x77->0),
+		 * where xiaomi_display_on_work triggers DSI FIFO storms/lines.
+		 */
+		if (ts->fw_ver != 0 && ts->fw_ver != 0x12)
+			xiaomi_touch_notifier_call_chain(XIAOMI_TOUCH_FW_READY_EVENT, NULL);
+		else
+			NVT_LOG("skipping FW_READY display-on notify for fw_ver=0x%02X\n",
+				ts->fw_ver);
 #endif
 	}
 
