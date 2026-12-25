@@ -1014,40 +1014,6 @@ static int goodix_parse_dt(struct device_node *node,
 		return -EINVAL;
 	}
 
-	r = of_get_named_gpio(node, "goodix,avdd-gpio", 0);
-	if (r < 0) {
-		ts_info("can't find avdd-gpio, use other power supply");
-		board_data->avdd_gpio = 0;
-	} else {
-		ts_info("get avdd-gpio[%d] from dt", r);
-		board_data->avdd_gpio = r;
-	}
-
-	r = of_get_named_gpio(node, "goodix,iovdd-gpio", 0);
-	if (r < 0) {
-		ts_info("can't find iovdd-gpio, use other power supply");
-		board_data->iovdd_gpio = 0;
-	} else {
-		ts_info("get iovdd-gpio[%d] from dt", r);
-		board_data->iovdd_gpio = r;
-	}
-
-	r = of_get_named_gpio(node, "goodix,reset-gpio", 0);
-	if (r < 0) {
-		ts_err("invalid reset-gpio in dt: %d", r);
-		return -EINVAL;
-	}
-	ts_info("get reset-gpio[%d] from dt", r);
-	board_data->reset_gpio = r;
-
-	r = of_get_named_gpio(node, "goodix,irq-gpio", 0);
-	if (r < 0) {
-		ts_err("invalid irq-gpio in dt: %d", r);
-		return -EINVAL;
-	}
-	ts_info("get irq-gpio[%d] from dt", r);
-	board_data->irq_gpio = r;
-
 	r = of_property_read_u32(node, "goodix,irq-flags",
 			&board_data->irq_flags);
 	if (r) {
@@ -1294,7 +1260,7 @@ static int goodix_ts_irq_setup(struct goodix_ts_core *core_data)
 	int ret;
 
 	/* if ts_bdata-> irq is invalid */
-	core_data->irq = gpio_to_irq(ts_bdata->irq_gpio);
+	core_data->irq = ts_bdata->irq_gpiod ? gpiod_to_irq(ts_bdata->irq_gpiod) : -EINVAL;
 	if (core_data->irq < 0) {
 		ts_err("failed get irq num %d", core_data->irq);
 		return -EINVAL;
@@ -1403,48 +1369,30 @@ int goodix_ts_power_off(struct goodix_ts_core *cd)
 static int goodix_ts_gpio_setup(struct goodix_ts_core *core_data)
 {
 	struct goodix_ts_board_data *ts_bdata = board_data(core_data);
-	int r = 0;
+	struct device *dev = core_data->bus->dev;
 
-	ts_info("GPIO setup,reset-gpio:%d, irq-gpio:%d",
-		ts_bdata->reset_gpio, ts_bdata->irq_gpio);
-	/*
-	 * after kenerl3.13, gpio_ api is deprecated, new
-	 * driver should use gpiod_ api.
-	 */
-	r = devm_gpio_request_one(&core_data->pdev->dev,
-			ts_bdata->reset_gpio,
-			GPIOF_OUT_INIT_LOW, "ts_reset_gpio");
-	if (r < 0) {
-		ts_err("Failed to request reset gpio, r:%d", r);
-		return r;
+	ts_bdata->reset_gpiod = devm_gpiod_get(dev, "goodix,reset", GPIOD_OUT_LOW);
+	if (IS_ERR(ts_bdata->reset_gpiod)) {
+		ts_err("Failed to request reset gpio, r:%ld", PTR_ERR(ts_bdata->reset_gpiod));
+		return PTR_ERR(ts_bdata->reset_gpiod);
 	}
 
-	r = devm_gpio_request_one(&core_data->pdev->dev,
-			ts_bdata->irq_gpio,
-			GPIOF_IN, "ts_irq_gpio");
-	if (r < 0) {
-		ts_err("Failed to request irq gpio, r:%d", r);
-		return r;
+	ts_bdata->irq_gpiod = devm_gpiod_get(dev, "goodix,irq", GPIOD_IN);
+	if (IS_ERR(ts_bdata->irq_gpiod)) {
+		ts_err("Failed to request irq gpio, r:%ld", PTR_ERR(ts_bdata->irq_gpiod));
+		return PTR_ERR(ts_bdata->irq_gpiod);
 	}
 
-	if (ts_bdata->avdd_gpio > 0) {
-		r = devm_gpio_request_one(&core_data->pdev->dev,
-				ts_bdata->avdd_gpio,
-				GPIOF_OUT_INIT_LOW, "ts_avdd_gpio");
-		if (r < 0) {
-			ts_err("Failed to request avdd-gpio, r:%d", r);
-			return r;
-		}
+	ts_bdata->avdd_gpiod = devm_gpiod_get_optional(dev, "goodix,avdd", GPIOD_OUT_LOW);
+	if (IS_ERR(ts_bdata->avdd_gpiod)) {
+		ts_err("Failed to request avdd-gpio, r:%ld", PTR_ERR(ts_bdata->avdd_gpiod));
+		return PTR_ERR(ts_bdata->avdd_gpiod);
 	}
 
-	if (ts_bdata->iovdd_gpio > 0) {
-		r = devm_gpio_request_one(&core_data->pdev->dev,
-				ts_bdata->iovdd_gpio,
-				GPIOF_OUT_INIT_LOW, "ts_iovdd_gpio");
-		if (r < 0) {
-			ts_err("Failed to request iovdd-gpio, r:%d", r);
-			return r;
-		}
+	ts_bdata->iovdd_gpiod = devm_gpiod_get_optional(dev, "goodix,iovdd", GPIOD_OUT_LOW);
+	if (IS_ERR(ts_bdata->iovdd_gpiod)) {
+		ts_err("Failed to request iovdd-gpio, r:%ld", PTR_ERR(ts_bdata->iovdd_gpiod));
+		return PTR_ERR(ts_bdata->iovdd_gpiod);
 	}
 
 	return 0;

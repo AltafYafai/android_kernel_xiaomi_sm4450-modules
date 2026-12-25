@@ -207,13 +207,9 @@ static int brl_reset_after(struct goodix_ts_core *cd)
 static int brl_power_on(struct goodix_ts_core *cd, bool on)
 {
 	int ret = 0;
-	int iovdd_gpio = cd->board_data.iovdd_gpio;
-	int avdd_gpio = cd->board_data.avdd_gpio;
-	int reset_gpio = cd->board_data.reset_gpio;
-
 	if (on) {
-		if (iovdd_gpio > 0) {
-			gpio_direction_output(iovdd_gpio, 1);
+		if (cd->board_data.iovdd_gpiod) {
+			gpiod_direction_output(cd->board_data.iovdd_gpiod, 1);
 		} else if (cd->iovdd) {
 			ret = regulator_enable(cd->iovdd);
 			if (ret < 0) {
@@ -222,8 +218,8 @@ static int brl_power_on(struct goodix_ts_core *cd, bool on)
 			}
 		}
 		usleep_range(3000, 3100);
-		if (avdd_gpio > 0) {
-			gpio_direction_output(avdd_gpio, 1);
+		if (cd->board_data.avdd_gpiod) {
+			gpiod_direction_output(cd->board_data.avdd_gpiod, 1);
 		} else if (cd->avdd) {
 			ret = regulator_enable(cd->avdd);
 			if (ret < 0) {
@@ -232,7 +228,7 @@ static int brl_power_on(struct goodix_ts_core *cd, bool on)
 			}
 		}
 		usleep_range(15000, 15100);
-		gpio_direction_output(reset_gpio, 1);
+		gpiod_direction_output(cd->board_data.reset_gpiod, 1);
 		usleep_range(4000, 4100);
 		ret = brl_dev_confirm(cd);
 		if (ret < 0)
@@ -246,13 +242,13 @@ static int brl_power_on(struct goodix_ts_core *cd, bool on)
 	}
 
 power_off:
-	gpio_direction_output(reset_gpio, 0);
-	if (iovdd_gpio > 0)
-		gpio_direction_output(iovdd_gpio, 0);
+	gpiod_direction_output(cd->board_data.reset_gpiod, 0);
+	if (cd->board_data.iovdd_gpiod)
+		gpiod_direction_output(cd->board_data.iovdd_gpiod, 0);
 	else if (cd->iovdd)
 		regulator_disable(cd->iovdd);
-	if (avdd_gpio > 0)
-		gpio_direction_output(avdd_gpio, 0);
+	if (cd->board_data.avdd_gpiod)
+		gpiod_direction_output(cd->board_data.avdd_gpiod, 0);
 	else if (cd->avdd)
 		regulator_disable(cd->avdd);
 	return ret;
@@ -312,9 +308,9 @@ static int brl_reset(struct goodix_ts_core *cd, int delay)
 {
 	ts_info("chip_reset");
 
-	gpio_direction_output(cd->board_data.reset_gpio, 0);
+	gpiod_direction_output(cd->board_data.reset_gpiod, 0);
 	usleep_range(2000, 2100);
-	gpio_direction_output(cd->board_data.reset_gpio, 1);
+	gpiod_direction_output(cd->board_data.reset_gpiod, 1);
 	if (delay < 20)
 		usleep_range(delay * 1000, delay * 1000 + 100);
 	else

@@ -32,7 +32,7 @@
 #include <linux/completion.h>
 #include <linux/of_irq.h>
 #if IS_ENABLED(CONFIG_OF)
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/regulator/consumer.h>
 #endif
 #if IS_ENABLED(CONFIG_FB)
@@ -277,10 +277,10 @@ struct goodix_module {
 struct goodix_ts_board_data {
 	char avdd_name[GOODIX_MAX_STR_LABLE_LEN];
 	char iovdd_name[GOODIX_MAX_STR_LABLE_LEN];
-	int reset_gpio;
-	int irq_gpio;
-	int avdd_gpio;
-	int iovdd_gpio;
+	struct gpio_desc *reset_gpiod;
+	struct gpio_desc *irq_gpiod;
+	struct gpio_desc *avdd_gpiod;
+	struct gpio_desc *iovdd_gpiod;
 	unsigned int  irq_flags;
 
 	unsigned int swap_axis;
