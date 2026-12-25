@@ -720,6 +720,8 @@ Description:
 return:
 	Executive outcomes. 0---success. -1---fail.
 *******************************************************/
+static bool nvt_is_aftermarket;
+
 int32_t nvt_get_fw_info(void)
 {
 	uint8_t buf[64] = {0};
@@ -762,6 +764,8 @@ info_retry:
 		ts->y_gang_num = buf[38];
 	}
 	NVT_LOG("fw_ver=0x%02X, fw_type=0x%02X, PID=0x%04X\n", ts->fw_ver, buf[14], ts->nvt_pid);
+	if (ts->fw_ver == 0x12)
+		nvt_is_aftermarket = true;
 	snprintf(tp_hardware_info, HARDWARE_MAX_ITEM_LONGTH, "MODULE=TM,IC=NT36672C,FW:0x%02x",ts->fw_ver);
 	NVT_LOG("Nvt_tpfwver_show Tp_name is : %s\n", tp_hardware_info);
 
@@ -1243,7 +1247,12 @@ static void nvt_esd_check_func(struct work_struct *work)
 	//NVT_LOG("esd_check = %d (retry %d)\n", esd_check, esd_retry);	//DEBUG
 
 	if ((timer > NVT_TOUCH_ESD_CHECK_PERIOD) && esd_check) {
-		if (esd_retry < 3) {
+		/*
+		 * Only run 0x77 ESD FW reload on aftermarket fw_ver 0x12 panels.
+		 * On genuine NVT (0x18), reloading FW mid-frame clears DISPLAY_ON
+		 * (0x9c -> 0x98) and triggers a 5s PANEL_DEAD black-blink loop.
+		 */
+		if (nvt_is_aftermarket && esd_retry < 3) {
 			mutex_lock(&ts->lock);
 			NVT_ERR("do ESD recovery, timer = %d, retry = %d\n", timer, esd_retry);
 			/* do esd recovery, reload fw */
@@ -2967,7 +2976,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 		 * Skip notifying known aftermarket fw_ver 0x12 panels, where
 		 * xiaomi_display_on_work triggers DSI FIFO storms/lines.
 		 */
-		if (ts->fw_ver != 0x12)
+		if (!nvt_is_aftermarket && ts->fw_ver != 0x12)
 			xiaomi_touch_notifier_call_chain(XIAOMI_TOUCH_FW_READY_EVENT, NULL);
 		else
 			NVT_LOG("skipping FW_READY display-on notify for fw_ver=0x%02X\n",
