@@ -146,8 +146,15 @@ static int xiaomi_touch_notifier_callback(struct notifier_block *nb,
 	struct xiaomi_touch_notify_data *evdata = data;
 
 	if (event == XIAOMI_TOUCH_FW_READY_EVENT) {
-		xiaomi_dispon_start = jiffies;
-		mod_delayed_work(system_wq, &xiaomi_display_on_work, 0);
+		/*
+		 * Skip post-FW-ready DISPLAY_ON/GET_POWER_MODE work: it
+		 * triggers DSI FIFO underflow/overflow storms and vertical
+		 * wake lines on aftermarket NT36672C (m19_36_02_0a) panels.
+		 */
+		if (0) {
+			xiaomi_dispon_start = jiffies;
+			mod_delayed_work(system_wq, &xiaomi_display_on_work, 0);
+		}
 		return 0;
 	}
 
