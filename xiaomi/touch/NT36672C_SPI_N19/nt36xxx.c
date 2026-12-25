@@ -2840,7 +2840,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	}
 #endif
 /* N19 code for HQ-370728 by liaoxianguo at 2024/2/20 start */
-	nvt_touch_resume_workqueue = create_singlethread_workqueue("nvt_touch_resume");
+	nvt_touch_resume_workqueue = alloc_ordered_workqueue("nvt_touch_resume", 0);
 	if(!nvt_touch_resume_workqueue){
 		NVT_ERR("nvt resume workqueue create fail");
 	}
@@ -2915,7 +2915,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 #endif
 /* N19 code for HQ-351663 by p-luozhibin1 at 2023.1.15 end */
 /* N19 code for HQ-354491 by p-luozhibin1 at 2023.1.22 start */
-	ts->nvt_charger_detect_workqueue = create_singlethread_workqueue("nvt_charger_detect");
+	ts->nvt_charger_detect_workqueue = alloc_ordered_workqueue("nvt_charger_detect", 0);
 	if(!ts->nvt_charger_detect_workqueue) {
 		NVT_ERR("create charger workqueue fail");
 		goto err_nvt_charger_detect_workqueue;

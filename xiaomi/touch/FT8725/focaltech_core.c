@@ -2740,12 +2740,12 @@ int fts_ts_probe_entry(struct fts_ts_data *ts_data)
         }
     }
 
-    ts_data->ts_workqueue = create_singlethread_workqueue("fts_wq");
+    ts_data->ts_workqueue = alloc_ordered_workqueue("fts_wq", 0);
     if (!ts_data->ts_workqueue) {
         FTS_ERROR("create fts workqueue fail");
     }
 /* N19 code for HQ-354491 by p-luozhibin1 at 2023.1.22 start */
-    ts_data->fts_charger_detect_workqueue = create_singlethread_workqueue("fts_charger_detect");
+    ts_data->fts_charger_detect_workqueue = alloc_ordered_workqueue("fts_charger_detect", 0);
     if(!ts_data->fts_charger_detect_workqueue) {
         FTS_ERROR("create charger workqueue fail");
         goto err_create_fts_charger_detect_workqueue;
@@ -2753,7 +2753,7 @@ int fts_ts_probe_entry(struct fts_ts_data *ts_data)
     if(ts_data->fts_charger_detect_workqueue) {
         INIT_WORK(&ts_data->fts_charger_detect_work, fts_charger_mode_work);
     }
-    ts_data->fts_headset_workqueue = create_singlethread_workqueue("fts_headset_wq");
+    ts_data->fts_headset_workqueue = alloc_ordered_workqueue("fts_headset_wq", 0);
 	if (!ts_data->fts_headset_workqueue) {
         FTS_ERROR("create fts_headset_workqueue fail");
         goto err_create_fts_headset_workqueue;

@@ -1536,7 +1536,7 @@ int silfp_dev_init(void)
         LOG_MSG_DEBUG(ERR_LOG, "[%s] spi_register_driver fail ret=%d.\n", __func__, status);
         return status;
     }
-    silfp_wq = create_singlethread_workqueue("silfp_wq");
+    silfp_wq = alloc_ordered_workqueue("silfp_wq", 0);
     return status;
 }
 

@@ -1970,7 +1970,7 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
         }
     }
 
-    ts_data->ts_workqueue = create_singlethread_workqueue("fts_wq");
+    ts_data->ts_workqueue = alloc_ordered_workqueue("fts_wq", 0);
     if (!ts_data->ts_workqueue) {
         FTS_ERROR("create fts workqueue fail");
     }
@@ -2076,7 +2076,7 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
         //INIT_WORK(&ts_data->suspend_work,fts_suspend_work);
     }
 
-    ts_data->fts_charger_detect_workqueue = create_singlethread_workqueue("fts_charger_detect");
+    ts_data->fts_charger_detect_workqueue = alloc_ordered_workqueue("fts_charger_detect", 0);
 	if (!ts_data->fts_charger_detect_workqueue) {
         FTS_ERROR("create fts_charger_detect workqueue fail");
     }
@@ -2092,7 +2092,7 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
 		goto err_register_charger_nofif_failed;
 	}
 
-    ts_data->fts_headset_workqueue = create_singlethread_workqueue("fts_headset_wq");
+    ts_data->fts_headset_workqueue = alloc_ordered_workqueue("fts_headset_wq", 0);
 	if (!ts_data->fts_headset_workqueue) {
         FTS_ERROR("create fts_headset_workqueue fail");
     }

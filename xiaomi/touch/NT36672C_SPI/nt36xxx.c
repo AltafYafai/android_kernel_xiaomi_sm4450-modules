@@ -2502,7 +2502,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 		goto err_mp_proc_init_failed;
 	}
 #endif
-    ts->wait_workqueue = create_singlethread_workqueue("nvt_suspend_resume_wq");
+    ts->wait_workqueue = alloc_ordered_workqueue("nvt_suspend_resume_wq", 0);
     if(!ts->wait_workqueue) {
         NVT_ERR("create nvt resume workqueue fail");
 	}
@@ -2513,7 +2513,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
     }
 
 
-	ts->nvt_charger_detect_workqueue = create_singlethread_workqueue("nvt_charger_detect");
+	ts->nvt_charger_detect_workqueue = alloc_ordered_workqueue("nvt_charger_detect", 0);
 	if(!ts->nvt_charger_detect_workqueue) {
         NVT_ERR("create charger workqueue fail");
 	}
