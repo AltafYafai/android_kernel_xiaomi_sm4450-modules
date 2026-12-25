@@ -1248,12 +1248,15 @@ static void nvt_esd_check_func(struct work_struct *work)
 		mutex_lock(&ts->lock);
 		NVT_ERR("do ESD recovery, timer = %d, retry = %d\n", timer, esd_retry);
 		/* do esd recovery, reload fw */
-		nvt_update_firmware(BOOT_UPDATE_FIRMWARE_NAME);
+		if (!nvt_update_firmware(BOOT_UPDATE_FIRMWARE_NAME))
+			nvt_check_fw_reset_state(RESET_STATE_REK);
 		mutex_unlock(&ts->lock);
 		/* update interrupt timer */
 		irq_timer = jiffies;
 		/* update esd_retry counter */
 		esd_retry++;
+		/* disarm until another 0x77 IRQ arrives so idle screens don't loop */
+		esd_check = false;
 	}
 
 	queue_delayed_work(nvt_esd_check_wq, &nvt_esd_check_work,
@@ -1836,7 +1839,8 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 	/* ESD protect by FW handshake */
 	if (nvt_fw_recovery(point_data)) {
 #if NVT_TOUCH_ESD_PROTECT
-		nvt_esd_check_enable(true);
+		if (!esd_check)
+			nvt_esd_check_enable(true);
 #endif /* #if NVT_TOUCH_ESD_PROTECT */
 		goto XFER_ERROR;
 	}
