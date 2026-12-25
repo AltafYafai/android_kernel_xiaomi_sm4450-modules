@@ -44,7 +44,7 @@
 #include <linux/delay.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
-#include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/regulator/consumer.h>
 #include <linux/uaccess.h>
 #include <linux/firmware.h>
@@ -136,9 +136,9 @@ struct ftxxxx_proc {
 };
 
 struct fts_ts_platform_data {
-    u32 irq_gpio;
+    struct gpio_desc *irq_gpiod;
     u32 irq_gpio_flags;
-    u32 reset_gpio;
+    struct gpio_desc *reset_gpiod;
     u32 reset_gpio_flags;
     bool have_key;
     u32 key_number;
