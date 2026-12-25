@@ -306,7 +306,7 @@ static int fp_open(struct inode *inode, struct file *filp)
         filp->private_data = fp_dev;
         nonseekable_open(inode, filp);
         pr_debug("Success to open device. irq = %d\n", fp_dev->irq_num);
-        gpio_direction_input(fp_dev->irq_gpio);
+        gpiod_direction_input(fp_dev->irq_gpiod);
         status =
             request_threaded_irq(fp_dev->irq_num, NULL, fp_irq,
                          IRQF_TRIGGER_RISING | IRQF_ONESHOT,
@@ -373,7 +373,7 @@ static ssize_t fp_read(struct file *filp, char __user *buf, size_t size,
     struct fp_device *fp_dev = &fp;
     char value = 0;
     FUNC_ENTRY();
-    value = (char)gpio_get_value(fp_dev->irq_gpio) + '0';
+    value = (char)gpiod_get_value(fp_dev->irq_gpiod) + '0';
     if (copy_to_user(buf, &value, 1)) {
         ret = -EFAULT;
         pr_debug("mi_read copy_to_user error");
@@ -455,7 +455,7 @@ static int fp_probe(struct platform_device *driver_device)
 
     INIT_LIST_HEAD(&fp_dev->device_entry);
 
-    fp_dev->irq_gpio = -EINVAL;
+    fp_dev->irq_gpiod = NULL;
     fp_dev->device_available = 0;
     fp_dev->fb_black = 0;
     fp_dev->wait_finger_down = false;

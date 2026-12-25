@@ -18,13 +18,15 @@ int fp_parse_dts(struct fp_device *fp_dev)
     FUNC_ENTRY();
     if (node) {
         /*get irq resourece */
-        fp_dev->irq_gpio = of_get_named_gpio(node, DTS_IRQ_GPIO, 0);
-        pr_debug("fp::irq_gpio:%d\n", fp_dev->irq_gpio);
-        if (!gpio_is_valid(fp_dev->irq_gpio)) {
-            pr_debug("IRQ GPIO is invalid.\n");
-            return -EPERM;
+        fp_dev->irq_gpiod = devm_gpiod_get(&fp_dev->driver_device->dev, "irq", GPIOD_IN);
+        if (IS_ERR(fp_dev->irq_gpiod)) {
+            int err = PTR_ERR(fp_dev->irq_gpiod);
+
+            fp_dev->irq_gpiod = NULL;
+            pr_debug("IRQ GPIO is invalid: %d.\n", err);
+            return err;
         }
-        fp_dev->irq_num = gpio_to_irq(fp_dev->irq_gpio);
+        fp_dev->irq_num = gpiod_to_irq(fp_dev->irq_gpiod);
         of_property_read_u32(node, DTS_NETLINK_NUM,
                      &fp_dev->fp_netlink_num);
     } else {

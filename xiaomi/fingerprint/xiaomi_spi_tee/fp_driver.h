@@ -17,7 +17,7 @@
 #include <linux/device.h>
 #include <linux/mutex.h>
 #include <linux/io.h>
-#include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/fb.h>
 #include <linux/interrupt.h>
 #include <linux/types.h>
@@ -33,7 +33,6 @@
 
 #include <linux/of.h>
 #include <linux/of_irq.h>
-#include <linux/of_gpio.h>
 #include <linux/of_platform.h>
 
 #ifdef CONFIG_COMPAT
@@ -153,7 +152,7 @@ struct fp_device {
 #endif
     wait_queue_head_t fp_wait_queue;
     /**************************Pin******************************/
-    signed irq_gpio;
+    struct gpio_desc *irq_gpiod;
     int irq_num;
     int irq_enabled;
     struct regulator *vreg;
